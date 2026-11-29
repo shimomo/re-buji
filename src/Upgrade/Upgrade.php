@@ -336,7 +336,7 @@ final class Upgrade
 
     private static function makeDirectory(string $directory, int $mode): void
     {
-        if (!is_dir($directory) && !mkdir($directory, $mode, true)) {
+        if (!is_dir($directory) && !@mkdir($directory, $mode, true)) {
             throw new RuntimeException('Cannot create ' . $directory);
         }
 

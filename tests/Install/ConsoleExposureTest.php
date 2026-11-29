@@ -148,6 +148,44 @@ final class ConsoleExposureTest extends TestCase
     }
 
     #[Test]
+    public function followsARedirectRelativeToTheProbe(): void
+    {
+        $root = $this->root();
+
+        try {
+            // A Location without a leading /: resolved against the probe's own URL, and .. stops at the root.
+            $client = $this->routed(static fn(string $url, string $nonce): ?Response => match (true) {
+                str_starts_with($url, 'http://example.jp/install/probe/') => new Response(302, ['Location' => '../../../anpi/install/probe/' . $nonce . '?from=console']),
+                str_starts_with($url, 'http://example.jp/anpi/install/probe/') => self::probeAnswer($nonce),
+                default => null,
+            });
+            $reached = $this->exposure($root, $client)->reach('http://example.jp', self::DIR, ConsoleIo::memory());
+
+            $this->assertInstanceOf(ReachedUrl::class, $reached);
+            $this->assertSame('http://example.jp/anpi', $reached->url);
+        } finally {
+            TemporaryDirectory::remove($root);
+        }
+    }
+
+    #[Test]
+    public function takesARedirectToTheSameUrlInOtherCaseAsNotReached(): void
+    {
+        $root = $this->root();
+
+        try {
+            $io = ConsoleIo::memory();
+            $client = $this->routed(static fn(string $url, string $nonce): Response => new Response(302, ['Location' => 'HTTP://EXAMPLE.JP/anpi/install/probe/' . $nonce . '?from=console']));
+
+            $this->assertFalse($this->exposure($root, $client)->reach('http://example.jp/anpi', self::DIR, $io));
+            $this->assertStringNotContainsString('に転送されたので', $io->output());
+            $this->assertStringContainsString('http://example.jp/anpi は HTTP://EXAMPLE.JP/anpi/install/probe/', $io->errors());
+        } finally {
+            TemporaryDirectory::remove($root);
+        }
+    }
+
+    #[Test]
     public function reportsARedirectElsewhereWithoutTheProbesQuery(): void
     {
         $root = $this->root();

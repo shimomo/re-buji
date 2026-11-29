@@ -213,7 +213,18 @@ final class CrontabTest extends TestCase
 
         [$status, $output, $error] = Crontab::runCommand([PHP_BINARY, '-n', '-r', $code], str_repeat("x\n", 500000));
 
-        self::assertSame([1, '', 'crontab に新しい中身を最後まで渡せなかったので、途中で止めました。'], [$status, $output, $error]);
+        self::assertSame([1, '', 'crontab に新しい中身を最後まで渡せませんでした。'], [$status, $output, $error]);
+    }
+
+    #[Test]
+    public function saysWhatACommandThatRefusedTheInputWrote(): void
+    {
+        // Like a crontab that refuses at once: it writes why and exits without reading more than the pipe holds.
+        $code = 'fwrite(STDERR, "crontab: you are not allowed to use this program\n"); exit(1);';
+
+        [$status, $output, $error] = Crontab::runCommand([PHP_BINARY, '-n', '-r', $code], str_repeat("x\n", 500000));
+
+        self::assertSame([1, '', 'crontab に新しい中身を最後まで渡せませんでした。crontab: you are not allowed to use this program'], [$status, $output, $error]);
     }
 
     /**
