@@ -57,6 +57,31 @@ final class ContainerTest extends TestCase
         $this->assertFalse(self::secureSession(['REBUJI_ENV_CONFIG' => '1']));
     }
 
+    #[Test]
+    public function scopesTheSessionCookieToTheBasePath(): void
+    {
+        // '/re-buji/', not '/re-buji': the cookie must not also go to /re-buji-old or the like.
+        $this->assertSame('/re-buji/', self::cookiePath('/re-buji'));
+        $this->assertSame('/', self::cookiePath(''));
+    }
+
+    /**
+     * The path the session cookie is given, for a copy at $basePath.
+     */
+    private static function cookiePath(string $basePath): string
+    {
+        $root = TemporaryDirectory::create();
+
+        try {
+            $session = Container::build(new Paths($root), ['basePath' => $basePath])->get(Session::class);
+            assert($session instanceof NativeSession);
+
+            return (string) (new ReflectionProperty(NativeSession::class, 'cookiePath'))->getValue($session);
+        } finally {
+            TemporaryDirectory::remove($root);
+        }
+    }
+
     /**
      * Whether the session cookie is marked Secure, on a plain HTTP request.
      *
