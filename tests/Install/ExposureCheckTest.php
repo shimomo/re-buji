@@ -80,6 +80,29 @@ final class ExposureCheckTest extends TestCase
     }
 
     #[Test]
+    public function saysARedirectedFileCannotBeChecked(): void
+    {
+        $root = $this->root();
+
+        try {
+            $client = new FakeHttpClient(403, [
+                self::BASE . '/storage/config.php' => new Response(302, ['Location' => 'https://example.com/re-buji/']),
+                self::BASE . '/bin/cron.php' => 200,
+            ]);
+            $result = $this->check($root, $client)->check(self::BASE);
+            $errors = ExposureCheck::exposedErrors($result);
+
+            // Still stopped: where it was sent may show the file.
+            $this->assertSame([self::BASE . '/storage/config.php', self::BASE . '/bin/cron.php'], $result->exposed);
+            $this->assertSame('ウェブから見えていないかを確かめられません（転送されました）：' . self::BASE . '/storage/config.php（状態 302、転送先：https://example.com/re-buji/）', $errors[0]);
+            $this->assertSame('ウェブから見えています：' . self::BASE . '/bin/cron.php（状態 200）', $errors[1]);
+            $this->assertCount(3, $errors);
+        } finally {
+            TemporaryDirectory::remove($root);
+        }
+    }
+
+    #[Test]
     public function failsWhenAPathCannotBeReached(): void
     {
         $root = $this->root();
