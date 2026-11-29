@@ -10,6 +10,7 @@ use ReBuji\Config\ConfigFile;
 use ReBuji\Install\PublicDir;
 use ReBuji\Paths;
 use ReBuji\Tests\Support\TemporaryDirectory;
+use RuntimeException;
 
 /**
  * @author shimomo
@@ -275,6 +276,28 @@ final class PublicDirTest extends TestCase
 
             $this->assertSame('0644', substr(sprintf('%o', (int) fileperms($public . '/assets/icons/a.svg')), -4));
         } finally {
+            TemporaryDirectory::remove($dir);
+        }
+    }
+
+    #[Test]
+    public function saysWhyThePublicDirectoryCannotBeMade(): void
+    {
+        $dir = TemporaryDirectory::create();
+
+        try {
+            $root = $this->copy($dir);
+            mkdir($dir . '/www', 0500);
+            $public = $dir . '/www/anpi';
+
+            try {
+                (new PublicDir(new Paths($root)))->place($public, new ConfigFile($root . '/storage/config.php'));
+                $this->fail('Placed in a directory it cannot write to');
+            } catch (RuntimeException $exception) {
+                $this->assertSame('Cannot create ' . $public . ': Permission denied', $exception->getMessage());
+            }
+        } finally {
+            @chmod($dir . '/www', 0755);
             TemporaryDirectory::remove($dir);
         }
     }

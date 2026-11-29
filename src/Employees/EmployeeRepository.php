@@ -73,9 +73,20 @@ final class EmployeeRepository
         $this->db->execute('DELETE FROM employees WHERE id = ?', [$id]);
     }
 
-    public function addressCount(int $id): int
+    /**
+     * How many addresses each employee has, by employee id, in one question; one without addresses is left out.
+     *
+     * @return array<int, int>
+     */
+    public function addressCounts(): array
     {
-        return (int) $this->db->fetchValue('SELECT COUNT(*) FROM employee_emails WHERE employee_id = ?', [$id]);
+        $counts = [];
+
+        foreach ($this->db->fetchAll('SELECT employee_id, COUNT(*) AS addresses FROM employee_emails GROUP BY employee_id') as $row) {
+            $counts[(int) $row['employee_id']] = (int) $row['addresses'];
+        }
+
+        return $counts;
     }
 
     public function find(int $id): ?Employee

@@ -340,6 +340,29 @@ final class UpgradeInstallCommandTest extends TestCase
     }
 
     #[Test]
+    public function saysWhyAFolderCannotBeMadeInThePublicDirectory(): void
+    {
+        $dir = TemporaryDirectory::create();
+        $public = $dir . '/www/anpi';
+
+        try {
+            [$source, $target] = $this->copies($dir);
+            mkdir($public, 0755, true);
+            file_put_contents($public . '/index.php', 'old index');
+            file_put_contents($public . '/rebuji-root.php', "<?php\n\nreturn " . var_export($target, true) . ";\n");
+            chmod($public, 0500);
+
+            [$code, $io] = $this->install($source, ['--target=' . $target, '--public=' . $public, '--yes']);
+
+            $this->assertSame(1, $code);
+            $this->assertMatchesRegularExpression('#公開ディレクトリを置き換えられませんでした：Cannot create ' . preg_quote($public, '#') . '/assets-new-[0-9a-f]{8}: Permission denied#', $io->errors());
+        } finally {
+            @chmod($public, 0755);
+            TemporaryDirectory::remove($dir);
+        }
+    }
+
+    #[Test]
     public function updatesThePublicDirectoryAndRemembersIt(): void
     {
         $dir = TemporaryDirectory::create();

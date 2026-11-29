@@ -84,6 +84,24 @@ final class NotificationRepository
     }
 
     /**
+     * The contacts this quake's folded contacts were folded into, by id, in one question.
+     *
+     * @return array<int, Notification>
+     */
+    public function foldTargetsFor(int $earthquakeId): array
+    {
+        $targets = [];
+        $rows = $this->db->fetchAll('SELECT ' . self::COLUMNS . ' FROM notifications WHERE id IN (SELECT merged_into_id FROM notifications WHERE earthquake_id = ? AND state = ?)', [$earthquakeId, Notification::MERGED]);
+
+        foreach ($rows as $row) {
+            $target = self::hydrate($row);
+            $targets[$target->id] = $target;
+        }
+
+        return $targets;
+    }
+
+    /**
      * Shows the latest judgement. The priority never drops: it ordered a contact that may already be on its way.
      *
      * @param list<MatchedCity> $cities

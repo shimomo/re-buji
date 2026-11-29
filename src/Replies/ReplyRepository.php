@@ -109,6 +109,41 @@ final class ReplyRepository
     }
 
     /**
+     * The replies a quake's screen shows, in one question however many people it has: those to the quake's contacts and
+     * to the contacts its folded ones were folded into, by contact, each oldest first. A contact without replies is left
+     * out. The quake's id, not a list of contact ids, so that a large company stays below a database's limit on
+     * parameters.
+     *
+     * Two joins in a UNION, so that both reach replies through its index on notification_id: MySQL reads every reply
+     * ever received for two IN (…) joined by OR. The reply's id is selected, so the UNION drops only a true duplicate.
+     *
+     * @return array<int, list<array{kind: string, body: string, receivedAt: DateTimeImmutable}>>
+     */
+    public function forEarthquake(int $earthquakeId): array
+    {
+        $replies = [];
+        $rows = $this->db->fetchAll(
+            'SELECT r.id AS id, r.notification_id AS notification_id, r.kind AS kind, r.body AS body, r.received_at AS received_at'
+            . ' FROM notifications n JOIN replies r ON r.notification_id = n.id WHERE n.earthquake_id = ?'
+            . ' UNION'
+            . ' SELECT r.id, r.notification_id, r.kind, r.body, r.received_at'
+            . ' FROM notifications n JOIN replies r ON r.notification_id = n.merged_into_id WHERE n.earthquake_id = ? AND n.state = ?'
+            . ' ORDER BY received_at, id',
+            [$earthquakeId, $earthquakeId, Notification::MERGED],
+        );
+
+        foreach ($rows as $row) {
+            $replies[(int) $row['notification_id']][] = [
+                'kind' => (string) $row['kind'],
+                'body' => (string) $row['body'],
+                'receivedAt' => Time::parse((string) $row['received_at']),
+            ];
+        }
+
+        return $replies;
+    }
+
+    /**
      * @return list<array{id: int, kind: string, fromAddress: string, subject: string, body: string, receivedAt: DateTimeImmutable}> newest first
      */
     public function unmatched(): array

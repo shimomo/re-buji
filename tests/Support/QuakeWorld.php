@@ -6,6 +6,8 @@ namespace ReBuji\Tests\Support;
 
 use DateTimeImmutable;
 use LogicException;
+use PDO;
+use PDOStatement;
 use Psr\Clock\ClockInterface;
 use Psr\Log\NullLogger;
 use ReBuji\Auth\AdminRepository;
@@ -39,6 +41,7 @@ use ReBuji\Replies\ReplyRecorder;
 use ReBuji\Replies\ReplyRepository;
 use ReBuji\Settings\Settings;
 use ReBuji\SystemState;
+use ReflectionProperty;
 
 /**
  * A migrated in-memory database with the quake parts wired together, the clock stopped at a sample earthquake.
@@ -169,6 +172,54 @@ final class QuakeWorld
         }
 
         throw new LogicException('Nothing was sent to ' . $address);
+    }
+
+    /**
+     * How many statements the world's database prepares while $run runs: what a page costs on MySQL, where each one is
+     * a trip to another server.
+     */
+    public function statementsDuring(callable $run): int
+    {
+        $pdo = (new ReflectionProperty(Database::class, 'pdo'))->getValue($this->db);
+        assert($pdo instanceof PDO);
+        CountedStatement::$prepared = 0;
+        CountedStatement::$executed = [];
+        $pdo->setAttribute(PDO::ATTR_STATEMENT_CLASS, [CountedStatement::class]);
+
+        try {
+            $run();
+        } finally {
+            $pdo->setAttribute(PDO::ATTR_STATEMENT_CLASS, [PDOStatement::class]);
+        }
+
+        return CountedStatement::$prepared;
+    }
+
+    /**
+     * How the database means to run each statement $run runs that reads the given table: SQLite's query plan, or
+     * MySQL's in its tree form, by the statement.
+     *
+     * @return array<string, string>
+     */
+    public function plansDuring(string $table, callable $run): array
+    {
+        $this->statementsDuring($run);
+        $plans = [];
+
+        foreach (CountedStatement::$executed as [$sql, $params]) {
+            if (preg_match('/\b(FROM|JOIN) ' . $table . '\b/', $sql) !== 1) {
+                continue;
+            }
+
+            /** @var array<string|int, scalar|null> $given what Database handed to execute() */
+            $given = $params ?? [];
+            $rows = $this->driver === 'mysql'
+                ? $this->db->fetchAll('EXPLAIN FORMAT=TREE ' . $sql, $given)
+                : $this->db->fetchAll('EXPLAIN QUERY PLAN ' . $sql, $given);
+            $plans[$sql] = implode("\n", array_map(static fn(array $row): string => (string) ($row['EXPLAIN'] ?? $row['detail'] ?? ''), $rows));
+        }
+
+        return $plans;
     }
 
     public function board(): QuakeBoard

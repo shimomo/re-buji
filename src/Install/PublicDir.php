@@ -154,8 +154,13 @@ final readonly class PublicDir
 
     private function makeDirectory(string $directory, int $mode): void
     {
-        if (!is_dir($directory) && !mkdir($directory, $mode)) {
-            throw new RuntimeException('Cannot create ' . $directory);
+        error_clear_last();
+
+        if (!is_dir($directory) && !@mkdir($directory, $mode)) {
+            // Why, from the warning the @ kept off the screen: "Permission denied", without "mkdir(): ".
+            $warning = error_get_last();
+
+            throw new RuntimeException('Cannot create ' . $directory . ($warning === null ? '' : ': ' . (string) preg_replace('/\A\w+\(\): /', '', $warning['message'])));
         }
 
         // mkdir() is masked by the umask of whoever runs this (an SSH session may have 077).

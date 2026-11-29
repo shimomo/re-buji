@@ -280,6 +280,92 @@ final class QuakeBoardTest extends TestCase
         );
     }
 
+    #[Test]
+    public function asksTheDatabaseAsOftenForManyPeopleAsForFew(): void
+    {
+        $world = self::world();
+        $later = $world->otherQuake('20090811050900');
+        self::addEachKindOfPerson($world, $later);
+        $quake = $world->quake('20090811050900');
+        $few = $world->statementsDuring(static fn(): array => $world->board()->build($quake));
+
+        self::addEachKindOfPerson($world, $later);
+        self::addEachKindOfPerson($world, $later);
+        $many = $world->statementsDuring(static fn(): array => $world->board()->build($quake));
+
+        // On MySQL, another server, each question is a wait, and admins open this page again and again after a quake.
+        $this->assertSame($few, $many);
+        $this->assertSame(9, $world->board()->build($quake)['total']);
+    }
+
+    #[Test]
+    public function findsTheRepliesWithoutReadingEveryReplyThereIs(): void
+    {
+        $world = self::world();
+        $later = $world->otherQuake('20090811050900');
+        self::addEachKindOfPerson($world, $later);
+
+        // Years of replies, auto-replies and bounces to other quakes: reading them all would cost more each year.
+        for ($i = 0; $i < 50; $i++) {
+            $contact = $world->contact($world->person('過去の人 ' . $i, '2221300'));
+
+            for ($j = 0; $j < 6; $j++) {
+                $world->replies->record($contact, 'auto_reply', 'thread', 'someone@example.com', '自動応答', '出張中です。', null, new DateTimeImmutable('2009-08-10T20:20:00Z'));
+            }
+        }
+
+        $quake = $world->quake('20090811050900');
+        $plans = $world->plansDuring('replies', static fn(): array => $world->board()->build($quake));
+
+        $this->assertNotSame([], $plans);
+
+        foreach ($plans as $sql => $plan) {
+            $this->assertDoesNotMatchRegularExpression('/\bSCAN (replies|r)\b|Table scan on (replies|r)\b/', $plan, $sql);
+        }
+    }
+
+    #[Test]
+    public function showsTheQuakeAndRepliesOfTheContactEachWasFoldedInto(): void
+    {
+        $world = self::world();
+        $second = $world->otherQuake('20090811050900');
+        $third = $world->otherQuake('20090811051000', '茨城県沖・最大震度5弱');
+
+        foreach ([[null, '家が傾きました'], [$second, '水が出ません']] as $i => [$quake, $body]) {
+            $person = $world->person('従業員 ' . $i, '2221300');
+            $first = $world->contact($person, quake: $quake);
+            $world->db->execute("UPDATE notifications SET answer = 'needs_check', replied_at = '2009-08-10T20:20:00Z' WHERE id = ?", [$first]);
+            $world->replies->record($first, 'reply', 'thread', 'person' . ($i + 1) . '@example.com', 'Re:', $body, null, new DateTimeImmutable('2009-08-10T20:20:00Z'));
+            $folded = $world->contact($person, state: Notification::MERGED, quake: $third);
+            $world->db->execute('UPDATE notifications SET merged_into_id = ? WHERE id = ?', [$first, $folded]);
+        }
+
+        $rows = $world->board()->build($world->quake('20090811051000'))['needsCheck'];
+
+        $this->assertSame(['駿河湾・最大震度6弱', '岩手県沖・最大震度5強'], array_map(static fn(BoardRow $row): ?string => $row->foldedInto, $rows));
+        $this->assertSame([['家が傾きました'], ['水が出ません']], array_map(static fn(BoardRow $row): array => $row->bodies, $rows));
+    }
+
+    /**
+     * Adds to the quake one person waiting to be sent to, one who wrote back, and one folded into a contact of the first
+     * quake who wrote back there.
+     */
+    private static function addEachKindOfPerson(QuakeWorld $world, int $quake): void
+    {
+        $world->contact($world->person('送信待ち', '2221300'), quake: $quake);
+
+        $wrote = $world->contact($world->person('返信あり', '2221300'), quake: $quake);
+        $world->db->execute("UPDATE notifications SET answer = 'needs_check', replied_at = '2009-08-10T20:20:00Z' WHERE id = ?", [$wrote]);
+        $world->replies->record($wrote, 'reply', 'thread', 'someone@example.com', 'Re:', '足を怪我しました', null, new DateTimeImmutable('2009-08-10T20:20:00Z'));
+
+        $person = $world->person('まとめた人', '2221300');
+        $first = $world->contact($person);
+        $world->db->execute("UPDATE notifications SET answer = 'needs_check', replied_at = '2009-08-10T20:20:00Z' WHERE id = ?", [$first]);
+        $world->replies->record($first, 'reply', 'thread', 'someone@example.com', 'Re:', '家が傾きました', null, new DateTimeImmutable('2009-08-10T20:20:00Z'));
+        $folded = $world->contact($person, state: Notification::MERGED, quake: $quake);
+        $world->db->execute('UPDATE notifications SET merged_into_id = ? WHERE id = ?', [$first, $folded]);
+    }
+
     private static function world(): QuakeWorld
     {
         return new QuakeWorld('2009-08-10T20:12:00Z');

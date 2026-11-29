@@ -160,20 +160,30 @@ final class CheckCommand implements Command
         $problem = $this->attempt(function () use ($to, $name, $number, &$messageId): void {
             $settings = $this->container->get(Settings::class);
             $sender = $this->container->get(MailSender::class);
-            $db = $this->container->get(\ReBuji\Database\Database::class);
-            assert($settings instanceof Settings && $sender instanceof MailSender && $db instanceof \ReBuji\Database\Database);
+            assert($settings instanceof Settings && $sender instanceof MailSender);
             $mail = (new NotificationMail($settings, $this->clock()))->setupMail($to, $name, $number);
             $sender->send($mail);
             $messageId = $mail->messageId;
-            (new MessageRepository($db))->record(null, 'test', $to, $mail->messageId, true, '', $this->clock()->now());
-            // In Docker, cron's reply job leaves a reply that only carries this number in its subject for the wait.
-            $state = $this->container->get(SystemState::class);
-            assert($state instanceof SystemState);
-            $state->set('check.test_number', $number);
         });
         $failed = $this->report($io, 'テストメールを ' . $to . ' に送った', $problem);
 
         if ($messageId !== null) {
+            // Apart from the sending: a mail that went out is never reported as not sent, which would only bring a second.
+            $recordProblem = $this->attempt(function () use ($to, $number, $messageId): void {
+                $db = $this->container->get(\ReBuji\Database\Database::class);
+                assert($db instanceof \ReBuji\Database\Database);
+                (new MessageRepository($db))->record(null, 'test', $to, $messageId, true, '', $this->clock()->now());
+                // In Docker, cron's reply job leaves a reply that only carries this number in its subject for the wait.
+                $state = $this->container->get(SystemState::class);
+                assert($state instanceof SystemState);
+                $state->set('check.test_number', $number);
+            });
+
+            if ($recordProblem !== null) {
+                $io->line('✕ テストメールは送りましたが、DB に記録できませんでした：' . $recordProblem);
+                $failed = true;
+            }
+
             // The script that answers the mail reads this line, so it goes out before the wait begins.
             $io->line('message-id: ' . $messageId);
         }
