@@ -169,6 +169,45 @@ final class ConsoleExposureTest extends TestCase
     }
 
     #[Test]
+    public function followsARedirectRelativeToTheProbeBelowThePublicPath(): void
+    {
+        $root = $this->root();
+
+        try {
+            // The probe asked was http://example.jp/sub/install/probe/{nonce}: its directory, not the root, is the base.
+            $client = $this->routed(static fn(string $url, string $nonce): ?Response => match (true) {
+                str_starts_with($url, 'http://example.jp/sub/install/probe/') => new Response(302, ['Location' => '../../anpi/install/probe/' . $nonce . '?from=console']),
+                str_starts_with($url, 'http://example.jp/sub/anpi/install/probe/') => self::probeAnswer($nonce),
+                default => null,
+            });
+            $reached = $this->exposure($root, $client)->reach('http://example.jp/sub', self::DIR, ConsoleIo::memory());
+
+            $this->assertInstanceOf(ReachedUrl::class, $reached);
+            $this->assertSame('http://example.jp/sub/anpi', $reached->url);
+        } finally {
+            TemporaryDirectory::remove($root);
+        }
+    }
+
+    #[Test]
+    public function takesARedirectToAFolderBelowTheProbeAsNotReached(): void
+    {
+        $root = $this->root();
+
+        try {
+            // RFC 3986 puts anpi/… below the probe's own directory: the probe's path comes first, so it is no public URL.
+            $client = $this->routed(static fn(string $url, string $nonce): Response => new Response(302, ['Location' => 'anpi/install/probe/' . $nonce . '?from=console']));
+            $io = ConsoleIo::memory();
+
+            $this->assertFalse($this->exposure($root, $client)->reach('http://example.jp', self::DIR, $io));
+            $this->assertStringNotContainsString('に転送されたので', $io->output());
+            $this->assertStringContainsString('http://example.jp は http://example.jp/install/probe/anpi/install/probe/', $io->errors());
+        } finally {
+            TemporaryDirectory::remove($root);
+        }
+    }
+
+    #[Test]
     public function takesARedirectToTheSameUrlInOtherCaseAsNotReached(): void
     {
         $root = $this->root();
