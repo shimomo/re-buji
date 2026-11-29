@@ -24,6 +24,28 @@ final class ImapClientTest extends TestCase
     private const string SINCE = '2026-11-08T00:00:00Z';
 
     #[Test]
+    public function searchesFromTheDayInUtcWhateverZoneItIsGiven(): void
+    {
+        [$dir, $server] = self::mailbox(1);
+
+        try {
+            $client = new ImapClient(self::settings($server->port()));
+            $client->open();
+            // 8:30 in Japan is still the 7th in UTC. A server in Japan dates that mail the 8th: from the 7th misses nothing.
+            $since = new DateTimeImmutable('2026-11-08T08:30:00+09:00');
+            $client->unseenSince($since);
+            $client->answersSince($since, 't1@example.jp', '');
+            $client->close();
+
+            $this->assertStringContainsString('UID SEARCH UNSEEN SINCE 7-Nov-2026', $server->transcript());
+            $this->assertStringContainsString('UID SEARCH SINCE 7-Nov-2026 OR HEADER IN-REPLY-TO', $server->transcript());
+        } finally {
+            $server->stop();
+            TemporaryDirectory::remove($dir);
+        }
+    }
+
+    #[Test]
     public function readsUnseenMailOldestFirst(): void
     {
         [$dir, $server] = self::mailbox(3);

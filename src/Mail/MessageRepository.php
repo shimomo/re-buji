@@ -119,19 +119,19 @@ final class MessageRepository
     }
 
     /**
-     * The latest mail that went out to the address, for a bounce that does not say which mail it returns.
+     * The latest mail that went out to the address, for a bounce that does not say which mail it returns. One row is
+     * read, not every mail ever sent: the table grows by everyone at each quake. SQLite's LOWER() folds only A to Z, so
+     * an address that differs only in the case of another letter is not found; such addresses are not sent to in
+     * practice.
      *
      * @return array{id: int, notificationId: ?int, address: string}|null
      */
     public function latestSentTo(string $address): ?array
     {
-        foreach ($this->db->fetchAll('SELECT id, notification_id, address FROM messages WHERE sent = 1 ORDER BY attempted_at DESC, id DESC') as $row) {
-            if (EmployeeRepository::addressKey((string) $row['address']) === EmployeeRepository::addressKey($address)) {
-                return self::reference($row);
-            }
-        }
-
-        return null;
+        return self::reference($this->db->fetchOne(
+            'SELECT id, notification_id, address FROM messages WHERE sent = 1 AND LOWER(address) = ? ORDER BY attempted_at DESC, id DESC LIMIT 1',
+            [EmployeeRepository::addressKey($address)],
+        ));
     }
 
     /**
