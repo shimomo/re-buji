@@ -256,6 +256,25 @@ final class ExposureCheckTest extends TestCase
     }
 
     #[Test]
+    public function namesWhereTheProbeWasRedirected(): void
+    {
+        $root = $this->root();
+
+        try {
+            // Typed with http on a server that always moves to https: the URL to type instead.
+            $moved = $this->check($root, $this->answering(new Response(301, ['Location' => 'https://example.com/re-buji/install/probe/0123abcd'])))->check('http://example.com/re-buji');
+            // Sent to a page of its own, not to the probe: that page as it is.
+            $elsewhere = $this->check($root, $this->answering(new Response(302, ['Location' => '/login'])))->check('https://example.com/re-buji');
+
+            $this->assertSame('状態 301。転送先：https://example.com/re-buji', $moved->probeFailure);
+            $this->assertSame('状態 302。転送先：https://example.com/login', $elsewhere->probeFailure);
+            $this->assertSame([], $moved->exposed);
+        } finally {
+            TemporaryDirectory::remove($root);
+        }
+    }
+
+    #[Test]
     public function saysWhenItCannotConnect(): void
     {
         $root = $this->root();

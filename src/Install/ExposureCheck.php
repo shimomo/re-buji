@@ -170,8 +170,15 @@ final class ExposureCheck
             @unlink($file);
         }
 
-        if ($response->getStatusCode() !== 200) {
-            return '状態 ' . $response->getStatusCode();
+        $status = $response->getStatusCode();
+
+        // Where it was sent, so the person can type that URL (the screen cannot change the host, so it does not follow).
+        if (in_array($status, [301, 302, 303, 307, 308], true) && $response->getHeaderLine('Location') !== '') {
+            return '状態 ' . $status . '。転送先：' . ProbeRedirect::target($response->getHeaderLine('Location'), $publicUrl);
+        }
+
+        if ($status !== 200) {
+            return '状態 ' . $status;
         }
 
         return hash_equals($nonce, trim((string) $response->getBody())) ? null : '別の内容（状態 200）';
