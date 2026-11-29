@@ -80,6 +80,17 @@ final class DocumentLinksTest extends TestCase
         $this->assertStringContainsString('「スクリプト」→「CRON設定」で「スケジュールの追加」を押し', $guide);
     }
 
+    #[Test]
+    public function namesTheCronPathForEachWayOfPlacingTheFiles(): void
+    {
+        $guide = (string) file_get_contents(self::root() . '/docs/install.md');
+
+        // Copied as written, a path for the other way of placing the files gives a cron that never runs.
+        $this->assertStringContainsString('初期設定の「仕上げ」の画面に出た PHP ファイルのパス', $guide);
+        $this->assertStringContainsString('`/usr/local/php/8.3/bin/php /home/ユーザー名/re-buji/bin/cron.php`', $guide);
+        $this->assertStringContainsString('`/usr/local/php/8.3/bin/php /home/ユーザー名/www/re-buji/bin/cron.php`', $guide);
+    }
+
     private static function root(): string
     {
         return dirname(__DIR__);
