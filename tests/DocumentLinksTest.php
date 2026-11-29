@@ -91,6 +91,15 @@ final class DocumentLinksTest extends TestCase
         $this->assertStringContainsString('`/usr/local/php/8.3/bin/php /home/ユーザー名/www/re-buji/bin/cron.php`', $guide);
     }
 
+    #[Test]
+    public function namesWhereAnSshInstallShowedTheCronPath(): void
+    {
+        $guide = (string) file_get_contents(self::root() . '/docs/install.md');
+
+        // The console, not the setup screen, shows the path to someone who installed over SSH.
+        $this->assertStringContainsString('（SSH で設置して cron に足さなかったなら、設置の最後に出た行の、`bin/cron.php` で終わるパス）', $guide);
+    }
+
     private static function root(): string
     {
         return dirname(__DIR__);
