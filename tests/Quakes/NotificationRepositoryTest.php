@@ -23,6 +23,7 @@ use ReBuji\Quakes\NotificationRepository;
 use ReBuji\Quakes\QuakeSnapshot;
 use ReBuji\Tests\Support\FrozenClock;
 use ReBuji\Tests\Support\JmaSamples;
+use ReBuji\Tests\Support\QuakeWorld;
 use ReBuji\Tests\Support\TestDatabase;
 
 /**
@@ -133,6 +134,29 @@ final class NotificationRepositoryTest extends TestCase
         $notifications->recordAnswer($id, Notification::NEEDS_CHECK, 'mail', null, null, $clock->now());
 
         $this->assertSame('mail', $notifications->find($id)?->answerSource);
+    }
+
+    #[Test]
+    public function findsTheContactsAQuakesFoldedContactsWereFoldedInto(): void
+    {
+        $world = new QuakeWorld('2009-08-10T20:12:00Z');
+        $later = $world->otherQuake('20090811050900');
+        $person = $world->person('まとめた人', '2221300');
+        $first = $world->contact($person);
+        $folded = $world->contact($person, state: Notification::MERGED, quake: $later);
+        $world->db->execute('UPDATE notifications SET merged_into_id = ? WHERE id = ?', [$first, $folded]);
+        // Pointing at a contact without being folded, and folded into a contact that is gone: neither gives a target.
+        $other = $world->person('送った人', '2221300');
+        $pointedAt = $world->contact($other);
+        $sent = $world->contact($other, state: Notification::SENT, quake: $later);
+        $world->db->execute('UPDATE notifications SET merged_into_id = ? WHERE id = ?', [$pointedAt, $sent]);
+        $gone = $world->contact($world->person('消えた先', '2221300'), state: Notification::MERGED, quake: $later);
+        $world->db->execute('UPDATE notifications SET merged_into_id = 999999 WHERE id = ?', [$gone]);
+
+        $targets = $world->notifications->foldTargetsFor($later);
+
+        $this->assertSame([$first], array_keys($targets));
+        $this->assertSame($first, $targets[$first]->id);
     }
 
     /**

@@ -96,6 +96,17 @@ final class EmployeeRepositoryTest extends TestCase
         $this->assertSame([['employee_id' => $id, 'name' => '安否 花子', 'code' => '2213100']], $employees->unknownCities());
     }
 
+    #[Test]
+    #[DataProvider('drivers')]
+    public function countsEachEmployeesAddresses(string $driver): void
+    {
+        [$employees] = $this->repository($driver);
+        $hanako = $employees->create($this->hanako());
+        $employees->create(EmployeeInput::from('連絡先なし', '', [], [['code' => '1310100', 'label' => '']], '', true));
+
+        $this->assertSame([$hanako => 2], $employees->addressCounts());
+    }
+
     /**
      * @return iterable<string, array{string}>
      */

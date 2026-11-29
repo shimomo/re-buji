@@ -11,8 +11,10 @@ use PHPUnit\Framework\TestCase;
 use ReBuji\Database\Database;
 use ReBuji\Database\Migrations;
 use ReBuji\Database\Migrator;
+use ReBuji\Quakes\Notification;
 use ReBuji\Replies\ReplyRepository;
 use ReBuji\Tests\Support\FrozenClock;
+use ReBuji\Tests\Support\QuakeWorld;
 use ReBuji\Tests\Support\TestDatabase;
 
 /**
@@ -93,6 +95,33 @@ final class ReplyRepositoryTest extends TestCase
 
         $this->assertTrue($replies->knows($long));
         $this->assertFalse($replies->knows(str_repeat('a', 299) . '@spam.example'));
+    }
+
+    #[Test]
+    public function readsAQuakesRepliesByContactWithThoseOfTheContactsItsFoldedOnesPointAt(): void
+    {
+        $world = new QuakeWorld('2009-08-10T20:12:00Z');
+        $later = $world->otherQuake('20090811050900');
+        $silent = $world->contact($world->person('返信なし', '2221300'), quake: $later);
+        $wrote = $world->contact($world->person('返信あり', '2221300'), quake: $later);
+        $world->replies->record($wrote, 'reply', 'thread', 'person2@example.com', 'Re:', '二通目', null, new DateTimeImmutable('2009-08-10T20:30:00Z'));
+        $world->replies->record($wrote, 'reply', 'thread', 'person2@example.com', 'Re:', '一通目', null, new DateTimeImmutable('2009-08-10T20:20:00Z'));
+        $person = $world->person('まとめた人', '2221300');
+        $first = $world->contact($person);
+        $world->replies->record($first, 'auto_reply', 'thread', 'person3@example.com', '自動応答', '出張中です。', null, new DateTimeImmutable('2009-08-10T20:25:00Z'));
+        $folded = $world->contact($person, state: Notification::MERGED, quake: $later);
+        $world->db->execute('UPDATE notifications SET merged_into_id = ? WHERE id = ?', [$first, $folded]);
+        // The first quake's other contacts, and mail matched to nobody, are not this quake's.
+        $elsewhere = $world->contact($world->person('ほかの地震', '2221300'));
+        $world->replies->record($elsewhere, 'reply', 'thread', 'person4@example.com', 'Re:', 'ほか', null, new DateTimeImmutable('2009-08-10T20:20:00Z'));
+        $world->replies->record(null, 'reply', null, 'stranger@example.net', '無事です', '無事です', null, new DateTimeImmutable('2009-08-10T20:20:00Z'));
+
+        $replies = $world->replies->forEarthquake($later);
+
+        $this->assertEqualsCanonicalizing([$wrote, $first], array_keys($replies));
+        $this->assertArrayNotHasKey($silent, $replies);
+        $this->assertSame(['一通目', '二通目'], array_column($replies[$wrote], 'body'));
+        $this->assertSame(['auto_reply'], array_column($replies[$first], 'kind'));
     }
 
     /**
