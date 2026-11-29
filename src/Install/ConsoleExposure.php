@@ -108,7 +108,7 @@ final class ConsoleExposure
                 $location = $this->absolute($answer->detail, $publicUrl);
                 $next = $followed ? null : $this->probeBase($location);
 
-                if ($next !== null && $next !== rtrim($publicUrl, '/')) {
+                if ($next !== null && $next !== self::canonical(rtrim($publicUrl, '/'))) {
                     $io->line('→ ' . $next . ' に転送されたので、こちらを使います');
 
                     return $this->reachFollowing($next, $directory, $io, true);
@@ -122,7 +122,8 @@ final class ConsoleExposure
 
     /**
      * The URL a Location leads to when its path still ends in the probe's: scheme, host, port and the path before
-     * /install/probe/. Null for any other Location, one that only has the probe in its query included.
+     * /install/probe/, the scheme and host in lower case. Null for any other Location, one that only has the probe in its
+     * query included.
      */
     private function probeBase(string $location): ?string
     {
@@ -139,24 +140,75 @@ final class ConsoleExposure
             return null;
         }
 
-        return $parts['scheme'] . '://' . $parts['host'] . (isset($parts['port']) ? ':' . $parts['port'] : '') . rtrim(substr($path, 0, $position), '/');
+        return self::canonical($parts['scheme'] . '://' . $parts['host'] . (isset($parts['port']) ? ':' . $parts['port'] : '') . rtrim(substr($path, 0, $position), '/'));
     }
 
     /**
-     * A Location made absolute against the URL that was asked: the scheme and host (and port) are kept.
+     * $url with its scheme and host in lower case, which name the same place either way (RFC 3986 6.2.2.1); the rest
+     * as written.
      */
-    private function absolute(string $location, string $asked): string
+    private static function canonical(string $url): string
     {
-        $parts = parse_url($asked);
+        return (string) preg_replace_callback('#\A[a-z][a-z0-9+.-]*://[^/?\#:]*#i', static fn(array $match): string => strtolower($match[0]), $url);
+    }
+
+    /**
+     * A Location made absolute against the probe that was asked ({public URL}/install/probe/{nonce}), as RFC 3986 5.2
+     * resolves a reference: the scheme and host (and port) are kept, and a path that does not start with / goes on from
+     * the probe's directory, whose name the nonce does not change.
+     */
+    private function absolute(string $location, string $publicUrl): string
+    {
+        if (preg_match('/\A[a-z][a-z0-9+.-]*:/i', $location) === 1) {
+            return $location;
+        }
+
+        $parts = parse_url($publicUrl);
         $scheme = is_array($parts) ? ($parts['scheme'] ?? 'https') : 'https';
-        $host = is_array($parts) ? ($parts['host'] ?? '') : '';
-        $port = is_array($parts) && isset($parts['port']) ? ':' . $parts['port'] : '';
 
         if (str_starts_with($location, '//')) {
             return $scheme . ':' . $location;
         }
 
-        return str_starts_with($location, '/') ? $scheme . '://' . $host . $port . $location : $location;
+        $origin = $scheme . '://' . (is_array($parts) ? ($parts['host'] ?? '') : '') . (is_array($parts) && isset($parts['port']) ? ':' . $parts['port'] : '');
+
+        if (str_starts_with($location, '/')) {
+            return $origin . $location;
+        }
+
+        $directory = rtrim(is_array($parts) ? ($parts['path'] ?? '') : '', '/') . '/install/probe/';
+        $end = strcspn($location, '?#');
+
+        return $origin . self::withoutDotSegments($directory . substr($location, 0, $end)) . substr($location, $end);
+    }
+
+    /**
+     * $path (starting with /) without its . and .. segments (RFC 3986 5.2.4): .. never goes above the root, and a
+     * trailing . or .. leaves the directory with its /.
+     */
+    private static function withoutDotSegments(string $path): string
+    {
+        $segments = array_slice(explode('/', $path), 1);
+        $last = count($segments) - 1;
+        $kept = [];
+
+        foreach ($segments as $i => $segment) {
+            if ($segment !== '.' && $segment !== '..') {
+                $kept[] = $segment;
+
+                continue;
+            }
+
+            if ($segment === '..') {
+                array_pop($kept);
+            }
+
+            if ($i === $last) {
+                $kept[] = '';
+            }
+        }
+
+        return '/' . implode('/', $kept);
     }
 
     /**
