@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ReBuji\Tests\Console;
 
+use Closure;
 use DateTimeImmutable;
 use Override;
 use PHPUnit\Framework\Attributes\Test;
@@ -144,6 +145,29 @@ final class CheckCommandTest extends TestCase
             $this->assertSame(1, $code);
             $this->assertStringContainsString('✕ テストメールを admin@example.jp に送った：', $io->output());
             $this->assertStringNotContainsString('message-id:', $io->output());
+            $this->assertStringNotContainsString('DB に記録できませんでした', $io->output());
+        } finally {
+            TemporaryDirectory::remove($root);
+        }
+    }
+
+    #[Test]
+    public function saysTheMailWentOutWhenOnlyRecordingItFails(): void
+    {
+        $root = TemporaryDirectory::create();
+
+        try {
+            $sender = new RecordingMailSender();
+            [$code, $io] = $this->check($root, [], $sender, new FakeMailbox(), true, prepare: static function (Database $db): void {
+                // Writing what was sent fails, as on a full disk; sending does not need the database.
+                $db->execute('DROP TABLE messages');
+            });
+
+            $this->assertSame(1, $code);
+            $this->assertCount(1, $sender->sent);
+            $this->assertStringContainsString('✓ テストメールを admin@example.jp に送った', $io->output());
+            $this->assertStringContainsString('✕ テストメールは送りましたが、DB に記録できませんでした：', $io->output());
+            $this->assertStringContainsString('message-id: ' . $sender->sent[0]->messageId, $io->output());
         } finally {
             TemporaryDirectory::remove($root);
         }
@@ -325,10 +349,11 @@ final class CheckCommandTest extends TestCase
     /**
      * @param list<string> $args
      * @param list<int> $slept
+     * @param (Closure(Database): void)|null $prepare changes the database before the check runs
      *
      * @return array{int, ConsoleIo, ContainerInterface}
      */
-    private function check(string $root, array $args, RecordingMailSender $sender, Mailbox $mailbox, bool $withAdmin, array &$slept = []): array
+    private function check(string $root, array $args, RecordingMailSender $sender, Mailbox $mailbox, bool $withAdmin, array &$slept = [], ?Closure $prepare = null): array
     {
         $paths = new Paths($root);
         $env = new Environment([
@@ -352,6 +377,10 @@ final class CheckCommandTest extends TestCase
 
         if ($withAdmin) {
             (new AdminRepository($db, $clock))->create('管理 太郎', 'admin@example.jp', 'long-enough-pass');
+        }
+
+        if ($prepare !== null) {
+            $prepare($db);
         }
 
         $io = ConsoleIo::memory();
