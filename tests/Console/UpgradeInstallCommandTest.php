@@ -287,6 +287,59 @@ final class UpgradeInstallCommandTest extends TestCase
     }
 
     #[Test]
+    public function keepsTheOlderBackupsWhenTheDatabaseUpdateFails(): void
+    {
+        $dir = TemporaryDirectory::create();
+
+        try {
+            [$source, $target] = $this->copies($dir, appliedMigrations: 3);
+            $older = $target . '/storage/' . Upgrade::BACKUPS . '/0.0.9-20261101-090000';
+            mkdir($older, 0700, true);
+            file_put_contents($older . '/marker.txt', 'older');
+            // The next migration creates this table, so it stops there.
+            Database::sqliteFile($target . '/storage/database.sqlite')->execute('CREATE TABLE replies (id INTEGER)');
+
+            [$code, $io] = $this->install($source, ['--target=' . $target, '--yes']);
+
+            $this->assertSame(1, $code);
+            $this->assertStringContainsString('DB を更新できませんでした', $io->errors());
+            $this->assertSame('older', file_get_contents($older . '/marker.txt'));
+            $this->assertStringNotContainsString('前に上げたときの写しを消しました', $io->output());
+        } finally {
+            TemporaryDirectory::remove($dir);
+        }
+    }
+
+    #[Test]
+    public function keepsTheOlderBackupsWhenThePublicDirectoryCannotBeUpdated(): void
+    {
+        $dir = TemporaryDirectory::create();
+        $public = $dir . '/www/anpi';
+
+        try {
+            [$source, $target] = $this->copies($dir);
+            $backups = $target . '/storage/' . Upgrade::BACKUPS;
+            mkdir($backups . '/0.0.9-20261101-090000', 0700, true);
+            file_put_contents($backups . '/0.0.9-20261101-090000/marker.txt', 'older');
+            mkdir($public, 0755, true);
+            file_put_contents($public . '/index.php', 'old index');
+            file_put_contents($public . '/rebuji-root.php', "<?php\n\nreturn " . var_export($target, true) . ";\n");
+            chmod($public, 0500);
+
+            [$code, $io] = $this->install($source, ['--target=' . $target, '--public=' . $public, '--yes']);
+
+            $this->assertSame(1, $code);
+            $this->assertStringContainsString('公開ディレクトリを置き換えられませんでした', $io->errors());
+            $this->assertSame('older', file_get_contents($backups . '/0.0.9-20261101-090000/marker.txt'));
+            $this->assertDirectoryExists($backups . '/0.1.0-20261105-121200');
+            $this->assertStringNotContainsString('前に上げたときの写しを消しました', $io->output());
+        } finally {
+            @chmod($public, 0755);
+            TemporaryDirectory::remove($dir);
+        }
+    }
+
+    #[Test]
     public function updatesThePublicDirectoryAndRemembersIt(): void
     {
         $dir = TemporaryDirectory::create();
