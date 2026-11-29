@@ -32,8 +32,8 @@ final readonly class PublicDir
 
     /**
      * Why the files of this copy cannot be placed in $directory, or null when they can: it is not there yet (its parent
-     * is), empty, or holds a rebuji-root.php that points at this copy or at a copy that is no longer there (moved or
-     * deleted), whose public directory this copy takes over.
+     * is), empty, or holds a rebuji-root.php that points at this copy, as written or resolved (design 3.4, as install.sh
+     * decides). A pointer elsewhere is another copy's even when that copy is gone: the owner clears the files first.
      */
     public function problem(string $directory): ?string
     {
@@ -56,10 +56,16 @@ final readonly class PublicDir
         $pointed = $this->pointedAt($directory);
 
         if ($pointed !== null) {
-            $served = realpath($pointed);
             $self = realpath($root);
+            $served = realpath($pointed);
 
-            return $served === false || $served === ($self === false ? $root : $self) ? null : $directory . ' は、ほかの Re:無事（' . $pointed . '）の公開ディレクトリです。';
+            if ($pointed === $root || ($self !== false && $served === $self)) {
+                return null;
+            }
+
+            return $served === false
+                ? $directory . ' は、' . $pointed . ' にあった Re:無事 の公開ディレクトリです（今はありません）。使い直すなら、' . $directory . ' の中身を消してから、もう一度流してください。'
+                : $directory . ' は、ほかの Re:無事（' . $pointed . '）の公開ディレクトリです。';
         }
 
         $names = $exists ? array_values(array_diff((array) scandir($directory), ['.', '..'])) : [];

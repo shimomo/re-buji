@@ -207,7 +207,7 @@ final class PublicDirTest extends TestCase
     }
 
     #[Test]
-    public function takesOverThePublicDirectoryOfACopyThatIsGone(): void
+    public function refusesThePublicDirectoryOfACopyThatIsGoneAndSaysHowToReuseIt(): void
     {
         $dir = TemporaryDirectory::create();
 
@@ -216,17 +216,13 @@ final class PublicDirTest extends TestCase
             $public = $dir . '/www';
             mkdir($public);
             file_put_contents($public . '/index.php', 'old index');
-            // The copy it served was moved away: nothing is served from here any more.
+            // The copy it served was moved away; its files are still another copy's until the owner clears them (design 3.4).
             file_put_contents($public . '/rebuji-root.php', "<?php\n\nreturn " . var_export($dir . '/moved-away', true) . ";\n");
-            $publicDir = new PublicDir(new Paths($root));
 
-            $this->assertNull($publicDir->problem($public));
-
-            $publicDir->place($public, new ConfigFile($root . '/storage/config.php'));
-
-            /** @psalm-suppress UnresolvableInclude */
-            $this->assertSame($root, require $public . '/rebuji-root.php');
-            $this->assertSame('<?php // index', file_get_contents($public . '/index.php'));
+            $this->assertSame(
+                $public . ' は、' . $dir . '/moved-away にあった Re:無事 の公開ディレクトリです（今はありません）。使い直すなら、' . $public . ' の中身を消してから、もう一度流してください。',
+                (new PublicDir(new Paths($root)))->problem($public),
+            );
         } finally {
             TemporaryDirectory::remove($dir);
         }
