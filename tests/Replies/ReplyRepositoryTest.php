@@ -115,6 +115,11 @@ final class ReplyRepositoryTest extends TestCase
         $elsewhere = $world->contact($world->person('ほかの地震', '2221300'));
         $world->replies->record($elsewhere, 'reply', 'thread', 'person4@example.com', 'Re:', 'ほか', null, new DateTimeImmutable('2009-08-10T20:20:00Z'));
         $world->replies->record(null, 'reply', null, 'stranger@example.net', '無事です', '無事です', null, new DateTimeImmutable('2009-08-10T20:20:00Z'));
+        // Nor are the contacts another quake's folded ones point at, or one this quake's cancelled contact still points at.
+        $foldedBefore = $world->contact($world->person('前の地震でまとめた人', '2221300'), state: Notification::MERGED);
+        $world->db->execute('UPDATE notifications SET merged_into_id = ? WHERE id = ?', [$elsewhere, $foldedBefore]);
+        $cancelled = $world->contact($world->person('取り消し', '2221300'), state: Notification::CANCELLED, quake: $later);
+        $world->db->execute('UPDATE notifications SET merged_into_id = ? WHERE id = ?', [$elsewhere, $cancelled]);
 
         $replies = $world->replies->forEarthquake($later);
 

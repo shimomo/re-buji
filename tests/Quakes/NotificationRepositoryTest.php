@@ -152,6 +152,9 @@ final class NotificationRepositoryTest extends TestCase
         $world->db->execute('UPDATE notifications SET merged_into_id = ? WHERE id = ?', [$pointedAt, $sent]);
         $gone = $world->contact($world->person('消えた先', '2221300'), state: Notification::MERGED, quake: $later);
         $world->db->execute('UPDATE notifications SET merged_into_id = 999999 WHERE id = ?', [$gone]);
+        // Another quake's folded contact points at its own target, not at this quake's.
+        $before = $world->contact($world->person('前の地震でまとめた人', '2221300'), state: Notification::MERGED);
+        $world->db->execute('UPDATE notifications SET merged_into_id = ? WHERE id = ?', [$pointedAt, $before]);
 
         $targets = $world->notifications->foldTargetsFor($later);
 
