@@ -57,17 +57,23 @@ final class QuakeBoard
         $slots = [];
         $board = ['noReply' => [], 'needsCheck' => [], 'checked' => [], 'safe' => [], 'total' => 0];
         $waiting = [];
+        $contacts = $this->notifications->forEarthquake($quake->id);
+        // Each read once for the whole board, never once a person: on MySQL every question is a trip to another server.
+        $targets = $this->notifications->foldTargetsFor($quake->id);
+        $replies = $this->replies->forEarthquake($quake->id);
+        $titles = [];
+        $addresses = null;
 
-        foreach ($this->notifications->forEarthquake($quake->id) as $contact) {
+        foreach ($contacts as $contact) {
             if ($contact->state === Notification::SKIPPED) {
                 continue;
             }
 
             $board['total']++;
-            [$answering, $foldedInto] = $this->answering($contact);
-            $nextSlot = $answering->state === Notification::PENDING ? $this->nextSlot($answering, $now, $front, $slots) : null;
+            [$answering, $foldedInto] = $this->answering($contact, $targets, $titles);
+            $nextSlot = $answering->state === Notification::PENDING ? $this->nextSlot($answering, $now, $front, $slots, $addresses) : null;
             [$reason, $group] = self::reason($answering, $now, $nextSlot);
-            [$bodies, $autoReplies] = $this->bodies($answering);
+            [$bodies, $autoReplies] = self::bodies($answering, $replies[$answering->id] ?? []);
             $row = new BoardRow(
                 $answering->id,
                 $contact->employeeName,
@@ -101,13 +107,15 @@ final class QuakeBoard
      * When the hourly limit lets this person be sent to, or null while they may be now. The sender writes to all of a
      * person's addresses at once and stops at the first person it cannot take, so nobody goes before the person first
      * in line ($front addresses): the earliest is when room for the larger of the two has come back. Each number is
-     * asked once per board.
+     * asked once per board, and everyone's address count once, at the first person waiting.
      *
      * @param array<int, DateTimeImmutable|null> $slots
+     * @param array<int, int>|null $addresses
      */
-    private function nextSlot(Notification $contact, DateTimeImmutable $now, int $front, array &$slots): ?DateTimeImmutable
+    private function nextSlot(Notification $contact, DateTimeImmutable $now, int $front, array &$slots, ?array &$addresses): ?DateTimeImmutable
     {
-        $own = $contact->employeeId === null ? 1 : max(1, $this->employees->addressCount($contact->employeeId));
+        $addresses ??= $this->employees->addressCounts();
+        $own = $contact->employeeId === null ? 1 : max(1, $addresses[$contact->employeeId] ?? 0);
         $mails = max($own, $front);
 
         if (!array_key_exists($mails, $slots)) {
@@ -118,19 +126,31 @@ final class QuakeBoard
     }
 
     /**
-     * The contact whose answer counts for this person, and the quake it belongs to when that is another one.
+     * The contact whose answer counts for this person, and the quake it belongs to when that is another one. Each such
+     * quake's title is asked once per board.
+     *
+     * @param array<int, Notification> $targets the contacts this quake's folded ones were folded into, by id
+     * @param array<int, string|null> $titles
      *
      * @return array{Notification, ?string}
      */
-    private function answering(Notification $contact): array
+    private function answering(Notification $contact, array $targets, array &$titles): array
     {
         if ($contact->state !== Notification::MERGED || $contact->mergedIntoId === null) {
             return [$contact, null];
         }
 
-        $target = $this->notifications->find($contact->mergedIntoId);
+        $target = $targets[$contact->mergedIntoId] ?? null;
 
-        return $target === null ? [$contact, null] : [$target, $this->earthquakes->find($target->earthquakeId)?->title];
+        if ($target === null) {
+            return [$contact, null];
+        }
+
+        if (!array_key_exists($target->earthquakeId, $titles)) {
+            $titles[$target->earthquakeId] = $this->earthquakes->find($target->earthquakeId)?->title;
+        }
+
+        return [$target, $titles[$target->earthquakeId]];
     }
 
     /**
@@ -175,14 +195,16 @@ final class QuakeBoard
      * What the person wrote (and an admin's note), and what their auto-replies said (up to AUTO_REPLY_CHARS each, since
      * they often carry a long signature), both oldest first, from one look at their replies.
      *
+     * @param list<array{kind: string, body: string, receivedAt: DateTimeImmutable}> $replies the contact's, oldest first
+     *
      * @return array{list<string>, list<string>}
      */
-    private function bodies(Notification $contact): array
+    private static function bodies(Notification $contact, array $replies): array
     {
         $bodies = [];
         $autoReplies = [];
 
-        foreach ($this->replies->forNotification($contact->id) as $reply) {
+        foreach ($replies as $reply) {
             if ($reply['kind'] === IncomingMail::REPLY && $reply['body'] !== '') {
                 $bodies[] = $reply['body'];
             } elseif ($reply['kind'] === IncomingMail::AUTO_REPLY && trim($reply['body']) !== '') {

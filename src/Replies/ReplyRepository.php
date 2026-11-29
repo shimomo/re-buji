@@ -109,6 +109,36 @@ final class ReplyRepository
     }
 
     /**
+     * The replies a quake's screen shows, in one question however many people it has: those to the quake's contacts and
+     * to the contacts its folded ones were folded into, by contact, each oldest first. A contact without replies is left
+     * out. The quake's id, not a list of contact ids, so that a large company stays below a database's limit on
+     * parameters.
+     *
+     * @return array<int, list<array{kind: string, body: string, receivedAt: DateTimeImmutable}>>
+     */
+    public function forEarthquake(int $earthquakeId): array
+    {
+        $replies = [];
+        $rows = $this->db->fetchAll(
+            'SELECT notification_id, kind, body, received_at FROM replies'
+            . ' WHERE notification_id IN (SELECT id FROM notifications WHERE earthquake_id = ?)'
+            . ' OR notification_id IN (SELECT merged_into_id FROM notifications WHERE earthquake_id = ? AND state = ?)'
+            . ' ORDER BY received_at, id',
+            [$earthquakeId, $earthquakeId, Notification::MERGED],
+        );
+
+        foreach ($rows as $row) {
+            $replies[(int) $row['notification_id']][] = [
+                'kind' => (string) $row['kind'],
+                'body' => (string) $row['body'],
+                'receivedAt' => Time::parse((string) $row['received_at']),
+            ];
+        }
+
+        return $replies;
+    }
+
+    /**
      * @return list<array{id: int, kind: string, fromAddress: string, subject: string, body: string, receivedAt: DateTimeImmutable}> newest first
      */
     public function unmatched(): array
