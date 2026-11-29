@@ -286,10 +286,11 @@ final class ImapClient
 
     /**
      * The day SINCE asks from: $since's date in UTC, whatever zone it comes in. IMAP compares dates only (RFC 3501), by
-     * the date the server gave the mail; the UTC date is the same as a server's in Japan or the day before, so nothing is
-     * missed, at the cost of a few more hours searched. A server that dates mail in a zone west of UTC could miss mail
-     * of the first few hours of that day; asking from the day before instead would read older mail than $since, which
-     * the design rules out.
+     * the date the server gave the mail, and nothing filters by the exact time afterwards. The UTC date is the same as a
+     * server's in Japan or the day before, so nothing is missed; when $since is before 9:00 in Japan, the whole day
+     * before is searched too. A server that dates mail in a zone west of UTC could miss mail of the first hours of that
+     * day; asking from the day before the UTC date instead would search up to two days of older mail, which the design
+     * rules out.
      */
     private static function day(DateTimeImmutable $since): string
     {
