@@ -195,11 +195,38 @@ final class PublicDirTest extends TestCase
         try {
             $publicDir = new PublicDir(new Paths($this->copy($dir)));
             $other = $dir . '/other';
+            mkdir($other);
             $public = $dir . '/www';
             mkdir($public);
             file_put_contents($public . '/rebuji-root.php', "<?php\n\nreturn " . var_export($other, true) . ";\n");
 
             $this->assertSame($public . ' は、ほかの Re:無事（' . $other . '）の公開ディレクトリです。', $publicDir->problem($public));
+        } finally {
+            TemporaryDirectory::remove($dir);
+        }
+    }
+
+    #[Test]
+    public function takesOverThePublicDirectoryOfACopyThatIsGone(): void
+    {
+        $dir = TemporaryDirectory::create();
+
+        try {
+            $root = $this->copy($dir);
+            $public = $dir . '/www';
+            mkdir($public);
+            file_put_contents($public . '/index.php', 'old index');
+            // The copy it served was moved away: nothing is served from here any more.
+            file_put_contents($public . '/rebuji-root.php', "<?php\n\nreturn " . var_export($dir . '/moved-away', true) . ";\n");
+            $publicDir = new PublicDir(new Paths($root));
+
+            $this->assertNull($publicDir->problem($public));
+
+            $publicDir->place($public, new ConfigFile($root . '/storage/config.php'));
+
+            /** @psalm-suppress UnresolvableInclude */
+            $this->assertSame($root, require $public . '/rebuji-root.php');
+            $this->assertSame('<?php // index', file_get_contents($public . '/index.php'));
         } finally {
             TemporaryDirectory::remove($dir);
         }
