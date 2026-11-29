@@ -19,7 +19,7 @@ final class Crontab
 {
     private const string CANNOT_RUN = 'この PHP では proc_open が止められているため、crontab を動かせません。';
 
-    private const string CUT_OFF = 'crontab に新しい中身を最後まで渡せなかったので、途中で止めました。';
+    private const string CUT_OFF = 'crontab に新しい中身を最後まで渡せませんでした。';
 
     private const string NO_TEMPORARY_FILE = 'crontab の出力を受ける一時ファイルを作れません。';
 
@@ -171,8 +171,9 @@ final class Crontab
     /**
      * The default runner: runs $command with $input on its standard input. The error output goes to a temporary file, so
      * a command that writes much of it never waits on a pipe nobody reads. When the input cannot be handed over whole, the
-     * command is stopped before it reads the end of its input: crontab installs only what it read up to the end, so a
-     * cut-short crontab is never installed.
+     * command is stopped where proc_terminate is there, before it reads the end of its input: crontab installs only what
+     * it read up to the end, so a cut-short crontab is never installed. What it wrote to its error output follows the
+     * reason.
      *
      * @param list<string> $command
      * @return array{int, string, string}
@@ -203,17 +204,10 @@ final class Crontab
         $output = (string) stream_get_contents($pipes[1]);
         fclose($pipes[1]);
         $status = proc_close($process);
-
-        if (!$whole) {
-            fclose($errors);
-
-            return [1, $output, self::CUT_OFF];
-        }
-
         rewind($errors);
         $error = (string) stream_get_contents($errors);
         fclose($errors);
 
-        return [$status, $output, $error];
+        return $whole ? [$status, $output, $error] : [1, $output, self::CUT_OFF . trim($error)];
     }
 }
