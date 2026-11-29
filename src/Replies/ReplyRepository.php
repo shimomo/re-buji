@@ -114,15 +114,20 @@ final class ReplyRepository
      * out. The quake's id, not a list of contact ids, so that a large company stays below a database's limit on
      * parameters.
      *
+     * Two joins in a UNION, so that both reach replies through its index on notification_id: MySQL reads every reply
+     * ever received for two IN (…) joined by OR. The reply's id is selected, so the UNION drops only a true duplicate.
+     *
      * @return array<int, list<array{kind: string, body: string, receivedAt: DateTimeImmutable}>>
      */
     public function forEarthquake(int $earthquakeId): array
     {
         $replies = [];
         $rows = $this->db->fetchAll(
-            'SELECT notification_id, kind, body, received_at FROM replies'
-            . ' WHERE notification_id IN (SELECT id FROM notifications WHERE earthquake_id = ?)'
-            . ' OR notification_id IN (SELECT merged_into_id FROM notifications WHERE earthquake_id = ? AND state = ?)'
+            'SELECT r.id AS id, r.notification_id AS notification_id, r.kind AS kind, r.body AS body, r.received_at AS received_at'
+            . ' FROM notifications n JOIN replies r ON r.notification_id = n.id WHERE n.earthquake_id = ?'
+            . ' UNION'
+            . ' SELECT r.id, r.notification_id, r.kind, r.body, r.received_at'
+            . ' FROM notifications n JOIN replies r ON r.notification_id = n.merged_into_id WHERE n.earthquake_id = ? AND n.state = ?'
             . ' ORDER BY received_at, id',
             [$earthquakeId, $earthquakeId, Notification::MERGED],
         );

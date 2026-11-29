@@ -299,6 +299,32 @@ final class QuakeBoardTest extends TestCase
     }
 
     #[Test]
+    public function findsTheRepliesWithoutReadingEveryReplyThereIs(): void
+    {
+        $world = self::world();
+        $later = $world->otherQuake('20090811050900');
+        self::addEachKindOfPerson($world, $later);
+
+        // Years of replies, auto-replies and bounces to other quakes: reading them all would cost more each year.
+        for ($i = 0; $i < 50; $i++) {
+            $contact = $world->contact($world->person('過去の人 ' . $i, '2221300'));
+
+            for ($j = 0; $j < 6; $j++) {
+                $world->replies->record($contact, 'auto_reply', 'thread', 'someone@example.com', '自動応答', '出張中です。', null, new DateTimeImmutable('2009-08-10T20:20:00Z'));
+            }
+        }
+
+        $quake = $world->quake('20090811050900');
+        $plans = $world->plansDuring('replies', static fn(): array => $world->board()->build($quake));
+
+        $this->assertNotSame([], $plans);
+
+        foreach ($plans as $sql => $plan) {
+            $this->assertDoesNotMatchRegularExpression('/\bSCAN (replies|r)\b|Table scan on (replies|r)\b/', $plan, $sql);
+        }
+    }
+
+    #[Test]
     public function showsTheQuakeAndRepliesOfTheContactEachWasFoldedInto(): void
     {
         $world = self::world();
