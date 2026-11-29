@@ -828,6 +828,29 @@ final class InstallCommandTest extends TestCase
     }
 
     #[Test]
+    public function usesTheUrlItWasRedirectedToUntilTheEnd(): void
+    {
+        $root = $this->root();
+        $dir = TemporaryDirectory::create();
+
+        try {
+            $sender = new RecordingMailSender();
+            $args = ['--public=' . $dir . '/www', '--url=http://example.jp/anpi', '--php=' . self::PHP];
+            $overrides = [ClientInterface::class => $this->copyAt('https://example.jp/anpi', 'http://example.jp/anpi')];
+            [$code, $io] = $this->install($root, $args, self::ANSWERS, $sender, new AnsweringMailbox($sender), $overrides);
+
+            $this->assertSame(0, $code, $io->errors());
+            $this->assertStringContainsString('→ https://example.jp/anpi に転送されたので、こちらを使います', $io->output());
+            $this->assertStringContainsString('状態の URL：https://example.jp/anpi/status/' . (string) $this->config($root)->get('status.token'), $io->output());
+            $this->assertStringContainsString('ログイン：https://example.jp/anpi/', $io->output());
+            $this->assertStringNotContainsString('注意：http の URL です。', $io->output());
+        } finally {
+            TemporaryDirectory::remove($root);
+            TemporaryDirectory::remove($dir);
+        }
+    }
+
+    #[Test]
     public function warnsAboutHttpOnlyForTheUrlInUse(): void
     {
         $root = $this->root();
