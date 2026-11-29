@@ -27,8 +27,11 @@ final class ProxiedHttps implements MiddlewareInterface
     #[Override]
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
     {
-        if ($this->behindProxy && $request->getUri()->getScheme() === 'http') {
-            $request = $request->withUri($request->getUri()->withScheme('https'), true);
+        $uri = $request->getUri();
+
+        if ($this->behindProxy && $uri->getScheme() === 'http') {
+            // The port as http showed it: null for 80, which https would otherwise show as a port of its own (:80).
+            $request = $request->withUri($uri->withScheme('https')->withPort($uri->getPort()), true);
         }
 
         return $handler->handle($request);

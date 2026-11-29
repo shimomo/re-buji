@@ -22,6 +22,7 @@ use ReBuji\Tests\Support\TemporaryDirectory;
 use ReBuji\Tests\Support\TestApp;
 use ReBuji\Time;
 use Slim\Psr7\Factory\ServerRequestFactory;
+use Slim\Psr7\Uri;
 
 /**
  * @author shimomo
@@ -66,12 +67,15 @@ final class HomeTest extends TestCase
 
         try {
             TestApp::logIn($app, $container);
-            // The proxy speaks HTTPS to the browser and plain HTTP to the app.
-            $plain = (new ServerRequestFactory())->createServerRequest('GET', 'http://example.com/', ['REMOTE_ADDR' => '192.0.2.1']);
+            // The proxy speaks HTTPS to the browser and plain HTTP to the app on port 80, which Slim keeps in the URI as
+            // it builds the request from the server's globals.
+            $uri = new Uri('http', 'example.com', 80, '/');
+            $plain = (new ServerRequestFactory())->createServerRequest('GET', $uri, ['REMOTE_ADDR' => '192.0.2.1']);
             $body = (string) $app->handle($plain)->getBody();
 
             $this->assertStringContainsString('https://example.com/status/', $body);
             $this->assertStringNotContainsString('http://example.com/status/', $body);
+            $this->assertStringNotContainsString('https://example.com:80/', $body);
         } finally {
             TemporaryDirectory::remove($root);
         }

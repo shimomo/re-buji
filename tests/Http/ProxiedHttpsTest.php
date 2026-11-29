@@ -13,6 +13,7 @@ use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\RequestHandlerInterface;
 use ReBuji\Http\ProxiedHttps;
 use Slim\Psr7\Factory\ServerRequestFactory;
+use Slim\Psr7\Uri;
 
 /**
  * @author shimomo
@@ -26,6 +27,18 @@ final class ProxiedHttpsTest extends TestCase
 
         $this->assertSame('https://anpi.example.jp/re-buji/', self::seen(new ProxiedHttps(true), $request));
         $this->assertSame('http://anpi.example.jp/re-buji/', self::seen(new ProxiedHttps(false), $request));
+    }
+
+    #[Test]
+    public function dropsThePortThePlainRequestCameOn(): void
+    {
+        $factory = new ServerRequestFactory();
+        // As Slim builds a request from the server's globals: the port is SERVER_PORT (80 here) when Host has none.
+        $standard = new Uri('http', 'anpi.example.jp', 80, '/re-buji/');
+        $other = new Uri('http', 'anpi.example.jp', 8443, '/re-buji/');
+
+        $this->assertSame('https://anpi.example.jp/re-buji/', self::seen(new ProxiedHttps(true), $factory->createServerRequest('GET', $standard)));
+        $this->assertSame('https://anpi.example.jp:8443/re-buji/', self::seen(new ProxiedHttps(true), $factory->createServerRequest('GET', $other)));
     }
 
     /**
