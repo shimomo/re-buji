@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ReBuji\Mail\Imap;
 
 use DateTimeImmutable;
+use DateTimeZone;
 
 /**
  * Just enough IMAP (RFC 9051 / 3501) to read replies: log in, open the inbox, search unseen mail, fetch it, mark it
@@ -88,7 +89,7 @@ final class ImapClient
      */
     public function unseenSince(DateTimeImmutable $since): array
     {
-        return $this->search('UNSEEN SINCE ' . $since->format('j-M-Y'));
+        return $this->search('UNSEEN SINCE ' . self::day($since));
     }
 
     /**
@@ -124,7 +125,7 @@ final class ImapClient
             $criteria = 'OR ' . array_pop($conditions) . ' ' . $criteria;
         }
 
-        return $this->search('SINCE ' . $since->format('j-M-Y') . ' ' . $criteria);
+        return $this->search('SINCE ' . self::day($since) . ' ' . $criteria);
     }
 
     /**
@@ -281,6 +282,18 @@ final class ImapClient
     private function timedOut(): bool
     {
         return $this->stream !== null && (stream_get_meta_data($this->stream)['timed_out'] ?? false) === true;
+    }
+
+    /**
+     * The day SINCE asks from: $since's date in UTC, whatever zone it comes in. IMAP compares dates only (RFC 3501), by
+     * the date the server gave the mail; the UTC date is the same as a server's in Japan or the day before, so nothing is
+     * missed, at the cost of a few more hours searched. A server that dates mail in a zone west of UTC could miss mail
+     * of the first few hours of that day; asking from the day before instead would read older mail than $since, which
+     * the design rules out.
+     */
+    private static function day(DateTimeImmutable $since): string
+    {
+        return $since->setTimezone(new DateTimeZone('UTC'))->format('j-M-Y');
     }
 
     private static function quote(string $value): string

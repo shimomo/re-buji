@@ -184,6 +184,7 @@ final class QuakeWorld
         assert($pdo instanceof PDO);
         CountedStatement::$prepared = 0;
         CountedStatement::$executed = [];
+        CountedStatement::$rows = 0;
         $pdo->setAttribute(PDO::ATTR_STATEMENT_CLASS, [CountedStatement::class]);
 
         try {
@@ -193,6 +194,16 @@ final class QuakeWorld
         }
 
         return CountedStatement::$prepared;
+    }
+
+    /**
+     * How many rows the world's database handed to PHP while $run ran.
+     */
+    public function rowsReadDuring(callable $run): int
+    {
+        $this->statementsDuring($run);
+
+        return CountedStatement::$rows;
     }
 
     /**
