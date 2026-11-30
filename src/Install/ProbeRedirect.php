@@ -126,14 +126,21 @@ final class ProbeRedirect
     }
 
     /**
-     * $location without the probe's own from=console in its query; other parameters stay, and so does no empty ?.
+     * $location without the console probe's own from=console, taken out of the query alone with the & that followed it,
+     * and with a ? or & that leaves at the end of the query; the path, the fragment and the rest of the query stay as
+     * written.
      */
     public static function withoutProbeQuery(string $location): string
     {
-        $cleaned = (string) preg_replace('/([?&])from=console(?=&|\z)/', '$1', $location);
-        $cleaned = str_replace('?&', '?', $cleaned);
-        $cleaned = (string) preg_replace('/&&+/', '&', $cleaned);
+        $fragment = strcspn($location, '#');
+        $query = strcspn($location, '?');
 
-        return rtrim($cleaned, '?&');
+        if ($query >= $fragment) {
+            return $location;
+        }
+
+        $cleaned = (string) preg_replace('/(?<=[?&])from=console(?:&|\z)/', '', substr($location, $query, $fragment - $query), -1, $taken);
+
+        return substr($location, 0, $query) . ($taken > 0 ? rtrim($cleaned, '?&') : $cleaned) . substr($location, $fragment);
     }
 }
