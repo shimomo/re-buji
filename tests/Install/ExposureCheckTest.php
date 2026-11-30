@@ -315,6 +315,33 @@ final class ExposureCheckTest extends TestCase
     }
 
     #[Test]
+    public function namesTheWholeRedirectWhenItLeadsBackToTheTypedUrl(): void
+    {
+        $root = $this->root();
+
+        try {
+            $said = [];
+
+            foreach ([
+                'https://example.com/re-buji/install/probe/0123abcd/',
+                'https://example.com/re-buji/install/probe/0123abcd?lang=ja',
+                'https://EXAMPLE.com/re-buji/install/probe/0123abcd',
+            ] as $location) {
+                $said[] = $this->check($root, $this->answering(new Response(301, ['Location' => $location])))->check('https://example.com/re-buji/')->probeFailure;
+            }
+
+            // Cut back to the public URL, each would name the URL that was typed, and the person could not tell what to change.
+            $this->assertSame([
+                '状態 301。転送先：https://example.com/re-buji/install/probe/0123abcd/',
+                '状態 301。転送先：https://example.com/re-buji/install/probe/0123abcd?lang=ja',
+                '状態 301。転送先：https://EXAMPLE.com/re-buji/install/probe/0123abcd',
+            ], $said);
+        } finally {
+            TemporaryDirectory::remove($root);
+        }
+    }
+
+    #[Test]
     public function saysWhenItCannotConnect(): void
     {
         $root = $this->root();

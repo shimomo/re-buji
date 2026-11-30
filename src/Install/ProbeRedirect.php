@@ -13,14 +13,17 @@ namespace ReBuji\Install;
 final class ProbeRedirect
 {
     /**
-     * Where a redirect of a probe of $publicUrl sends someone, in the form to tell them: the public URL when the Location
-     * keeps the probe's path, the Location made absolute otherwise, without the console probe's from=console.
+     * Where a redirect of a probe of $publicUrl sends someone, in the form to tell them: the public URL the Location
+     * leads to when it keeps the probe's path and that URL is not $publicUrl itself; the whole Location made absolute
+     * otherwise, without the console probe's from=console. Naming $publicUrl back would leave the person nothing to
+     * change.
      */
     public static function target(string $location, string $publicUrl): string
     {
         $absolute = self::absolute($location, $publicUrl);
+        $base = self::probeBase($absolute);
 
-        return self::probeBase($absolute) ?? self::withoutProbeQuery($absolute);
+        return $base !== null && $base !== self::canonical(rtrim($publicUrl, '/')) ? $base : self::withoutProbeQuery($absolute);
     }
 
     /**
