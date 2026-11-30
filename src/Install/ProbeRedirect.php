@@ -126,21 +126,30 @@ final class ProbeRedirect
     }
 
     /**
-     * $location without the console probe's own from=console, taken out of the query alone with the & that followed it,
-     * and with a ? or & that leaves at the end of the query; the path, the fragment and the rest of the query stay as
-     * written.
+     * $location without the console probe's own from=console: taken out of the query, and out of a query after the
+     * fragment (Apache adds the query to a Location that has a fragment, such as a hash router's #/), with the & that
+     * followed it and a ? or & that is then left at the end. The path and the rest stay as written.
      */
     public static function withoutProbeQuery(string $location): string
     {
         $fragment = strcspn($location, '#');
-        $query = strcspn($location, '?');
 
-        if ($query >= $fragment) {
-            return $location;
+        return self::withoutProbeParameter(substr($location, 0, $fragment)) . self::withoutProbeParameter(substr($location, $fragment));
+    }
+
+    /**
+     * $part (a URL before its fragment, or the fragment) without from=console in what follows its first ?.
+     */
+    private static function withoutProbeParameter(string $part): string
+    {
+        $query = strcspn($part, '?');
+
+        if ($query === strlen($part)) {
+            return $part;
         }
 
-        $cleaned = (string) preg_replace('/(?<=[?&])from=console(?:&|\z)/', '', substr($location, $query, $fragment - $query), -1, $taken);
+        $cleaned = (string) preg_replace('/(?<=[?&])from=console(?:&|\z)/', '', substr($part, $query), -1, $taken);
 
-        return substr($location, 0, $query) . ($taken > 0 ? rtrim($cleaned, '?&') : $cleaned) . substr($location, $fragment);
+        return substr($part, 0, $query) . ($taken > 0 ? rtrim($cleaned, '?&') : $cleaned);
     }
 }

@@ -54,4 +54,17 @@ final class ProbeRedirectTest extends TestCase
             'https://example.jp/login?next=/anpi/install/probe/0123abcd?from=console',
         ]));
     }
+
+    #[Test]
+    public function takesTheConsoleProbesParameterOutOfAQueryAfterTheFragmentToo(): void
+    {
+        // Apache adds the query to a Location that has a fragment (a hash router's #/), and no output may show it.
+        $this->assertSame([
+            'https://example.jp/#/',
+            'https://example.jp/#/login?lang=ja',
+        ], array_map(ProbeRedirect::withoutProbeQuery(...), [
+            'https://example.jp/#/?from=console',
+            'https://example.jp/#/login?from=console&lang=ja',
+        ]));
+    }
 }
