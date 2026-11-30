@@ -105,10 +105,9 @@ final class ConsoleExposure
 
                 return false;
             case ProbeOutcome::Redirected:
-                $location = ProbeRedirect::absolute($answer->detail, $publicUrl);
-                $next = $followed ? null : ProbeRedirect::probeBase($location);
+                $next = $followed ? null : ProbeRedirect::elsewhere($answer->detail, $publicUrl);
 
-                if ($next !== null && $next !== ProbeRedirect::canonical(rtrim($publicUrl, '/'))) {
+                if ($next !== null) {
                     $io->line('→ ' . $next . ' に転送されたので、こちらを使います');
 
                     return $this->reachFollowing($next, $directory, $io, true);
