@@ -109,6 +109,43 @@ final class EmployeeCsvPagesTest extends TestCase
         }
     }
 
+    #[Test]
+    public function saysAFileIsTooLarge(): void
+    {
+        [$app, $container, $root] = $this->loggedIn();
+
+        try {
+            foreach ([UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE] as $error) {
+                $body = (string) $this->upload($app, $container, '', $error)->getBody();
+
+                $this->assertStringContainsString('ファイルが大きすぎます（このサーバーの上限は ' . (string) ini_get('upload_max_filesize') . ' です）。', $body, (string) $error);
+            }
+
+            $employees = $container->get(EmployeeRepository::class);
+            $this->assertInstanceOf(EmployeeRepository::class, $employees);
+            $this->assertSame(['all' => 0, 'active' => 0], $employees->counts());
+        } finally {
+            TemporaryDirectory::remove($root);
+        }
+    }
+
+    #[Test]
+    public function saysAFileDidNotArriveWhole(): void
+    {
+        [$app, $container, $root] = $this->loggedIn();
+
+        try {
+            $body = (string) $this->upload($app, $container, "名前,メールアドレス\n山田 花子,hanako@example.com\n", UPLOAD_ERR_PARTIAL)->getBody();
+
+            $this->assertStringContainsString('ファイルを受け取れませんでした。もう一度お試しください。', $body);
+            $employees = $container->get(EmployeeRepository::class);
+            $this->assertInstanceOf(EmployeeRepository::class, $employees);
+            $this->assertSame(['all' => 0, 'active' => 0], $employees->counts());
+        } finally {
+            TemporaryDirectory::remove($root);
+        }
+    }
+
     /**
      * @return array{App<ContainerInterface>, ContainerInterface, string}
      */
@@ -124,9 +161,9 @@ final class EmployeeCsvPagesTest extends TestCase
     /**
      * @param App<ContainerInterface> $app
      */
-    private function upload(App $app, ContainerInterface $container, string $csv): ResponseInterface
+    private function upload(App $app, ContainerInterface $container, string $csv, int $error = UPLOAD_ERR_OK): ResponseInterface
     {
-        $file = (new UploadedFileFactory())->createUploadedFile((new StreamFactory())->createStream($csv), strlen($csv), UPLOAD_ERR_OK, 'employees.csv', 'text/csv');
+        $file = (new UploadedFileFactory())->createUploadedFile((new StreamFactory())->createStream($csv), strlen($csv), $error, 'employees.csv', 'text/csv');
 
         return $app->handle(TestApp::request('POST', '/employees/import', TestApp::csrf($container))->withUploadedFiles(['file' => $file]));
     }

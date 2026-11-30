@@ -28,7 +28,7 @@ final class FakeHttpClient implements ClientInterface
     public array $requested = [];
 
     /**
-     * @param array<string, int|ClientExceptionInterface> $byUrl
+     * @param array<string, int|ClientExceptionInterface|ResponseInterface> $byUrl a status, an error, or a whole response
      */
     public function __construct(
         private readonly int|ClientExceptionInterface $default = 403,
@@ -57,6 +57,10 @@ final class FakeHttpClient implements ClientInterface
 
         if ($answer instanceof ClientExceptionInterface) {
             throw $answer;
+        }
+
+        if ($answer instanceof ResponseInterface) {
+            return $answer;
         }
 
         return new Response($answer);

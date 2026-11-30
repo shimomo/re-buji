@@ -243,6 +243,63 @@ final class ConsoleExposureTest extends TestCase
     }
 
     #[Test]
+    public function keepsThePortOfARelativeRedirect(): void
+    {
+        $root = $this->root();
+
+        try {
+            $client = $this->routed(static fn(string $url, string $nonce): ?Response => match (true) {
+                str_starts_with($url, 'http://example.jp:8080/install/probe/') => new Response(302, ['Location' => '/anpi/install/probe/' . $nonce . '?from=console']),
+                str_starts_with($url, 'http://example.jp:8080/anpi/install/probe/') => self::probeAnswer($nonce),
+                default => null,
+            });
+            $reached = $this->exposure($root, $client)->reach('http://example.jp:8080', self::DIR, ConsoleIo::memory());
+
+            $this->assertInstanceOf(ReachedUrl::class, $reached);
+            $this->assertSame('http://example.jp:8080/anpi', $reached->url);
+        } finally {
+            TemporaryDirectory::remove($root);
+        }
+    }
+
+    #[Test]
+    public function followsARedirectToAnotherHostWithoutItsScheme(): void
+    {
+        $root = $this->root();
+
+        try {
+            // //host/path keeps the scheme of the URL asked (RFC 3986 5.2.2).
+            $client = $this->routed(static fn(string $url, string $nonce): ?Response => match (true) {
+                str_starts_with($url, 'http://example.jp/anpi/install/probe/') => new Response(301, ['Location' => '//www.example.jp/anpi/install/probe/' . $nonce . '?from=console']),
+                str_starts_with($url, 'http://www.example.jp/anpi/install/probe/') => self::probeAnswer($nonce),
+                default => null,
+            });
+            $reached = $this->exposure($root, $client)->reach('http://example.jp/anpi', self::DIR, ConsoleIo::memory());
+
+            $this->assertInstanceOf(ReachedUrl::class, $reached);
+            $this->assertSame('http://www.example.jp/anpi', $reached->url);
+        } finally {
+            TemporaryDirectory::remove($root);
+        }
+    }
+
+    #[Test]
+    public function keepsTheOtherQueryOfARedirectElsewhere(): void
+    {
+        $root = $this->root();
+
+        try {
+            $client = $this->routed(static fn(string $url, string $nonce): Response => new Response(302, ['Location' => 'https://example.jp/login?next=%2F&from=console&lang=ja']));
+            $io = ConsoleIo::memory();
+
+            $this->assertFalse($this->exposure($root, $client)->reach('https://example.jp/anpi', self::DIR, $io));
+            $this->assertStringContainsString('https://example.jp/anpi は https://example.jp/login?next=%2F&lang=ja に転送されました。', $io->errors());
+        } finally {
+            TemporaryDirectory::remove($root);
+        }
+    }
+
+    #[Test]
     public function doesNotFollowALoginRedirectThatOnlyCarriesTheProbeInItsQuery(): void
     {
         $root = $this->root();

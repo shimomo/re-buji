@@ -16,6 +16,7 @@ use ReBuji\Container;
 use ReBuji\Database\Database;
 use ReBuji\Feed\FeedJob;
 use ReBuji\Http\NativeSession;
+use ReBuji\Http\ProxiedHttps;
 use ReBuji\Http\Session;
 use ReBuji\Mail\MailSender;
 use ReBuji\Mail\SmtpMailSender;
@@ -77,6 +78,33 @@ final class ContainerTest extends TestCase
             assert($session instanceof NativeSession);
 
             return (string) (new ReflectionProperty(NativeSession::class, 'cookiePath'))->getValue($session);
+        } finally {
+            TemporaryDirectory::remove($root);
+        }
+    }
+
+    #[Test]
+    public function treatsRequestsAsHttpsOnlyBehindTheDockerProxy(): void
+    {
+        $this->assertTrue(self::proxiedHttps(['REBUJI_ENV_CONFIG' => '1', 'REBUJI_HTTPS' => '1']));
+        $this->assertFalse(self::proxiedHttps(['REBUJI_HTTPS' => '1']));
+        $this->assertFalse(self::proxiedHttps(['REBUJI_ENV_CONFIG' => '1']));
+    }
+
+    /**
+     * Whether the app treats plain HTTP requests as https.
+     *
+     * @param array<string, string> $vars
+     */
+    private static function proxiedHttps(array $vars): bool
+    {
+        $root = TemporaryDirectory::create();
+
+        try {
+            $middleware = Container::build(new Paths($root), [Environment::class => new Environment($vars)])->get(ProxiedHttps::class);
+            assert($middleware instanceof ProxiedHttps);
+
+            return (bool) (new ReflectionProperty(ProxiedHttps::class, 'behindProxy'))->getValue($middleware);
         } finally {
             TemporaryDirectory::remove($root);
         }

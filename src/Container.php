@@ -26,6 +26,7 @@ use ReBuji\Http\ErrorHandler;
 use ReBuji\Http\Flash;
 use ReBuji\Http\InstalledGate;
 use ReBuji\Http\NativeSession;
+use ReBuji\Http\ProxiedHttps;
 use ReBuji\Http\Session;
 use ReBuji\Http\Url;
 use ReBuji\Log\FileLogger;
@@ -86,6 +87,7 @@ final class Container
                 // '/re-buji/' for a copy at /re-buji, '/' at the top of the domain.
                 return new NativeSession($paths->storage('sessions'), self::isHttps($c), rtrim($url->basePath(), '/') . '/');
             },
+            ProxiedHttps::class => static fn(ContainerInterface $c): ProxiedHttps => new ProxiedHttps(self::behindHttpsProxy($c)),
             ResponseFactoryInterface::class => static fn(): ResponseFactoryInterface => new ResponseFactory(),
             RequestFactoryInterface::class => static fn(): RequestFactoryInterface => new Psr17Factory(),
             ClientInterface::class => static fn(): ClientInterface => new Psr18Client(HttpClient::create(['timeout' => 10, 'max_redirects' => 0]), new Psr17Factory(), new Psr17Factory()),
@@ -233,16 +235,23 @@ final class Container
 
     private static function isHttps(ContainerInterface $c): bool
     {
-        $environment = $c->get(Environment::class);
-        assert($environment instanceof Environment);
-
-        // Behind the proxy overlay (Docker only), the proxy speaks HTTPS and passes plain HTTP to the app.
-        if ($environment->enabled() && $environment->get('REBUJI_HTTPS') === '1') {
+        if (self::behindHttpsProxy($c)) {
             return true;
         }
 
         $https = $_SERVER['HTTPS'] ?? '';
 
         return $https !== '' && strtolower($https) !== 'off';
+    }
+
+    /**
+     * Behind the proxy overlay (Docker only), the proxy speaks HTTPS and passes plain HTTP to the app.
+     */
+    private static function behindHttpsProxy(ContainerInterface $c): bool
+    {
+        $environment = $c->get(Environment::class);
+        assert($environment instanceof Environment);
+
+        return $environment->enabled() && $environment->get('REBUJI_HTTPS') === '1';
     }
 }

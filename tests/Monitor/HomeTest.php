@@ -9,6 +9,7 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psr\Clock\ClockInterface;
 use ReBuji\Config\ConfigFile;
+use ReBuji\Http\ProxiedHttps;
 use ReBuji\Mail\MessageRepository;
 use ReBuji\Quakes\Earthquake;
 use ReBuji\Quakes\Notification;
@@ -20,6 +21,8 @@ use ReBuji\Tests\Support\QuakeRecords;
 use ReBuji\Tests\Support\TemporaryDirectory;
 use ReBuji\Tests\Support\TestApp;
 use ReBuji\Time;
+use Slim\Psr7\Factory\ServerRequestFactory;
+use Slim\Psr7\Uri;
 
 /**
  * @author shimomo
@@ -52,6 +55,27 @@ final class HomeTest extends TestCase
             $fresh = (string) $app->handle(TestApp::request('GET', '/'))->getBody();
             $this->assertStringNotContainsString('15 分以上', $fresh);
             $this->assertStringContainsString('最後に気象庁の情報を確かめたのは 2026-11-05 12:11 です。', $fresh);
+        } finally {
+            TemporaryDirectory::remove($root);
+        }
+    }
+
+    #[Test]
+    public function showsTheStatusUrlWithHttpsBehindTheProxy(): void
+    {
+        [$app, $container, $root] = TestApp::installed([ProxiedHttps::class => new ProxiedHttps(true)]);
+
+        try {
+            TestApp::logIn($app, $container);
+            // The proxy speaks HTTPS to the browser and plain HTTP to the app on port 80, which Slim keeps in the URI as
+            // it builds the request from the server's globals.
+            $uri = new Uri('http', 'example.com', 80, '/');
+            $plain = (new ServerRequestFactory())->createServerRequest('GET', $uri, ['REMOTE_ADDR' => '192.0.2.1']);
+            $body = (string) $app->handle($plain)->getBody();
+
+            $this->assertStringContainsString('https://example.com/status/', $body);
+            $this->assertStringNotContainsString('http://example.com/status/', $body);
+            $this->assertStringNotContainsString('https://example.com:80/', $body);
         } finally {
             TemporaryDirectory::remove($root);
         }

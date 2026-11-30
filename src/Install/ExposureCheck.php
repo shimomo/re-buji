@@ -70,26 +70,33 @@ final class ExposureCheck
         $exposed = [];
         $unreachable = [];
         $statuses = [];
+        $locations = [];
 
         foreach ($files as $file) {
             $url = $base . '/' . $file;
 
             try {
-                $status = $this->http->sendRequest($this->requests->createRequest('GET', $url))->getStatusCode();
+                $response = $this->http->sendRequest($this->requests->createRequest('GET', $url));
             } catch (ClientExceptionInterface) {
                 $unreachable[] = $url;
 
                 continue;
             }
 
+            $status = $response->getStatusCode();
             $statuses[$url] = $status;
+
+            // A redirect still stops the setup: where it leads may show the file, which is not followed.
+            if (in_array($status, [301, 302, 303, 307, 308], true) && $response->getHeaderLine('Location') !== '') {
+                $locations[$url] = $response->getHeaderLine('Location');
+            }
 
             if ($status !== 403 && $status !== 404) {
                 $exposed[] = $url;
             }
         }
 
-        return new ExposureResult($exposed, $unreachable, $statuses);
+        return new ExposureResult($exposed, $unreachable, $statuses, null, $locations);
     }
 
     /**
@@ -100,7 +107,9 @@ final class ExposureCheck
     public static function exposedErrors(ExposureResult $result): array
     {
         $errors = array_map(
-            static fn(string $url): string => 'ウェブから見えています：' . $url . '（状態 ' . ($result->statuses[$url] ?? 0) . '）',
+            static fn(string $url): string => isset($result->locations[$url])
+                ? 'ウェブから見えていないかを確かめられません（転送されました）：' . $url . '（状態 ' . ($result->statuses[$url] ?? 0) . '、転送先：' . $result->locations[$url] . '）'
+                : 'ウェブから見えています：' . $url . '（状態 ' . ($result->statuses[$url] ?? 0) . '）',
             $result->exposed,
         );
         $errors[] = 'このサーバーでは .htaccess が効いていない可能性があります。サーバーの設定を確かめるか、公開ディレクトリの外に本体を置き、public/ の中身だけを公開する方法（docs/install.md）を使ってください。';
@@ -170,8 +179,15 @@ final class ExposureCheck
             @unlink($file);
         }
 
-        if ($response->getStatusCode() !== 200) {
-            return '状態 ' . $response->getStatusCode();
+        $status = $response->getStatusCode();
+
+        // Where it was sent, so the person can type that URL (the screen cannot change the host, so it does not follow).
+        if (in_array($status, [301, 302, 303, 307, 308], true) && $response->getHeaderLine('Location') !== '') {
+            return '状態 ' . $status . '。転送先：' . ProbeRedirect::target($response->getHeaderLine('Location'), $publicUrl);
+        }
+
+        if ($status !== 200) {
+            return '状態 ' . $status;
         }
 
         return hash_equals($nonce, trim((string) $response->getBody())) ? null : '別の内容（状態 200）';
