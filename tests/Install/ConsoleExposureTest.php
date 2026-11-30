@@ -339,6 +339,50 @@ final class ConsoleExposureTest extends TestCase
     }
 
     #[Test]
+    public function namesThePublicUrlASecondRedirectLeadsTo(): void
+    {
+        $root = $this->root();
+
+        try {
+            $client = $this->routed(static fn(string $url, string $nonce): ?Response => match (true) {
+                str_starts_with($url, 'http://example.jp/anpi/install/probe/') => new Response(302, ['Location' => 'https://example.jp/anpi/install/probe/' . $nonce . '?from=console']),
+                str_starts_with($url, 'https://example.jp/anpi/install/probe/') => new Response(302, ['Location' => 'https://www.example.jp/anpi/install/probe/' . $nonce . '?from=console']),
+                default => null,
+            });
+            $io = ConsoleIo::memory();
+
+            $this->assertFalse($this->exposure($root, $client)->reach('http://example.jp/anpi', self::DIR, $io));
+            // Not followed a second time, but named as the URL to give instead, without the probe's path.
+            $this->assertStringContainsString('https://example.jp/anpi は https://www.example.jp/anpi に転送されました。', $io->errors());
+            $this->assertStringNotContainsString('/install/probe/', $io->errors());
+        } finally {
+            TemporaryDirectory::remove($root);
+        }
+    }
+
+    #[Test]
+    public function namesTheWholeSecondRedirectWhenItLeadsBackToTheFollowedUrl(): void
+    {
+        $root = $this->root();
+
+        try {
+            $client = $this->routed(static fn(string $url, string $nonce): ?Response => match (true) {
+                str_starts_with($url, 'http://example.jp/anpi/install/probe/') => new Response(302, ['Location' => 'https://example.jp/anpi/install/probe/' . $nonce . '?from=console']),
+                str_starts_with($url, 'https://example.jp/anpi/install/probe/') => new Response(302, ['Location' => 'https://example.jp/anpi/install/probe/' . $nonce . '/?from=console']),
+                default => null,
+            });
+            $io = ConsoleIo::memory();
+
+            $this->assertFalse($this->exposure($root, $client)->reach('http://example.jp/anpi', self::DIR, $io));
+            // Cut back, it would be the URL that was just followed.
+            $this->assertStringContainsString('https://example.jp/anpi は https://example.jp/anpi/install/probe/', $io->errors());
+            $this->assertStringNotContainsString('from=console', $io->errors());
+        } finally {
+            TemporaryDirectory::remove($root);
+        }
+    }
+
+    #[Test]
     public function asksTheBrowserToOpenTheUrlItWasLedTo(): void
     {
         $root = $this->root();

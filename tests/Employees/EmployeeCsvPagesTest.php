@@ -116,7 +116,7 @@ final class EmployeeCsvPagesTest extends TestCase
 
         try {
             foreach ([UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE] as $error) {
-                $body = (string) $this->upload($app, $container, '', $error)->getBody();
+                $body = (string) $this->upload($app, $container, self::oneEmployee(), $error)->getBody();
 
                 $this->assertStringContainsString('ファイルが大きすぎます（このサーバーの上限は ' . (string) ini_get('upload_max_filesize') . ' です）。', $body, (string) $error);
             }
@@ -135,7 +135,7 @@ final class EmployeeCsvPagesTest extends TestCase
         [$app, $container, $root] = $this->loggedIn();
 
         try {
-            $body = (string) $this->upload($app, $container, "名前,メールアドレス\n山田 花子,hanako@example.com\n", UPLOAD_ERR_PARTIAL)->getBody();
+            $body = (string) $this->upload($app, $container, self::oneEmployee(), UPLOAD_ERR_PARTIAL)->getBody();
 
             $this->assertStringContainsString('ファイルを受け取れませんでした。もう一度お試しください。', $body);
             $employees = $container->get(EmployeeRepository::class);
@@ -166,5 +166,13 @@ final class EmployeeCsvPagesTest extends TestCase
         $file = (new UploadedFileFactory())->createUploadedFile((new StreamFactory())->createStream($csv), strlen($csv), $error, 'employees.csv', 'text/csv');
 
         return $app->handle(TestApp::request('POST', '/employees/import', TestApp::csrf($container))->withUploadedFiles(['file' => $file]));
+    }
+
+    /**
+     * A file that would add one employee if it were read, so that a failed upload adding none shows it was not.
+     */
+    private static function oneEmployee(): string
+    {
+        return implode(',', EmployeeCsv::HEADER) . "\r\n,安否 花子,,hanako@example.com,,,,1310100,,,,,,,,,,,\r\n";
     }
 }
