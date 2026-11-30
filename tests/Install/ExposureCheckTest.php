@@ -103,6 +103,23 @@ final class ExposureCheckTest extends TestCase
     }
 
     #[Test]
+    public function keepsTheOldWordsForARedirectWithoutALocation(): void
+    {
+        $root = $this->root();
+
+        try {
+            $probe = $this->check($root, $this->answering(new Response(302)))->check(self::BASE);
+            $files = $this->check($root, new FakeHttpClient(403, [self::BASE . '/src/Version.php' => new Response(301)]))->check(self::BASE);
+
+            // Nowhere to name: the status alone, as before redirects were named.
+            $this->assertSame('状態 302', $probe->probeFailure);
+            $this->assertSame('ウェブから見えています：' . self::BASE . '/src/Version.php（状態 301）', ExposureCheck::exposedErrors($files)[0]);
+        } finally {
+            TemporaryDirectory::remove($root);
+        }
+    }
+
+    #[Test]
     public function failsWhenAPathCannotBeReached(): void
     {
         $root = $this->root();
