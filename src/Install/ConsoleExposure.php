@@ -114,7 +114,7 @@ final class ConsoleExposure
                     return $this->reachFollowing($next, $directory, $io, true);
                 }
 
-                $io->error($publicUrl . ' は ' . ProbeRedirect::withoutProbeQuery($location) . ' に転送されました。' . $directory . ' に届いていません。');
+                $io->error($publicUrl . ' は ' . ProbeRedirect::target($answer->detail, $publicUrl) . ' に転送されました。' . $directory . ' に届いていません。');
 
                 return false;
         }
