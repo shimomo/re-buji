@@ -230,6 +230,57 @@ final class PublicDirTest extends TestCase
     }
 
     #[Test]
+    public function saysItCannotCheckTheCopyAPublicDirectoryPointsAtInsteadOfCallingItGone(): void
+    {
+        $dir = TemporaryDirectory::create();
+        $locked = $dir . '/locked';
+
+        try {
+            $publicDir = new PublicDir(new Paths($this->copy($dir)));
+            mkdir($locked);
+            chmod($locked, 0000);
+            $said = [];
+
+            // One this user cannot look into (another user's home, a disk that is not mounted), and one written relative.
+            foreach ([$locked . '/re-buji', 'moved-away/re-buji'] as $i => $pointed) {
+                $public = $dir . '/www' . $i;
+                mkdir($public);
+                file_put_contents($public . '/rebuji-root.php', "<?php\n\nreturn " . var_export($pointed, true) . ";\n");
+                $said[] = $publicDir->problem($public);
+            }
+
+            // Either may still be a copy in use, so neither is called gone, and clearing it is offered only if it is not.
+            $this->assertSame([
+                $dir . '/www0 は、' . $locked . '/re-buji の Re:無事 の公開ディレクトリですが、その場所を確かめられません（入れない場所か、外れているディスクかもしれません）。その Re:無事 をもう使わないなら、' . $dir . '/www0 の中身を消してから、もう一度流してください。',
+                $dir . '/www1 は、moved-away/re-buji の Re:無事 の公開ディレクトリですが、その場所を確かめられません（入れない場所か、外れているディスクかもしれません）。その Re:無事 をもう使わないなら、' . $dir . '/www1 の中身を消してから、もう一度流してください。',
+            ], $said);
+        } finally {
+            @chmod($locked, 0700);
+            TemporaryDirectory::remove($dir);
+        }
+    }
+
+    #[Test]
+    public function callsACopyGoneWhenTheDirectoryItWasInIsGoneToo(): void
+    {
+        $dir = TemporaryDirectory::create();
+
+        try {
+            $publicDir = new PublicDir(new Paths($this->copy($dir)));
+            $public = $dir . '/www';
+            mkdir($public);
+            file_put_contents($public . '/rebuji-root.php', "<?php\n\nreturn " . var_export($dir . '/gone/re-buji', true) . ";\n");
+
+            $this->assertSame(
+                $public . ' は、' . $dir . '/gone/re-buji にあった Re:無事 の公開ディレクトリです（今はありません）。使い直すなら、' . $public . ' の中身を消してから、もう一度流してください。',
+                $publicDir->problem($public),
+            );
+        } finally {
+            TemporaryDirectory::remove($dir);
+        }
+    }
+
+    #[Test]
     public function refusesAMissingParentANonDirectoryAndAnOverlap(): void
     {
         $dir = TemporaryDirectory::create();
