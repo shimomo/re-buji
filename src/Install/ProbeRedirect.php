@@ -5,25 +5,33 @@ declare(strict_types=1);
 namespace ReBuji\Install;
 
 /**
- * How a redirect of the probe ({public URL}/install/probe/{nonce}) is read, for the console's following and the setup
- * screen's report alike.
+ * How a redirect of the probe ({public URL}/install/probe/{nonce}) is read: whether the SSH install follows it, and where
+ * the setup screen and the SSH install say it went.
  *
  * @author shimomo
  */
 final class ProbeRedirect
 {
     /**
-     * Where a redirect of a probe of $publicUrl sends someone, in the form to tell them: the public URL the Location
-     * leads to when it keeps the probe's path and that URL is not $publicUrl itself; the whole Location made absolute
-     * otherwise, without the console probe's from=console. Naming $publicUrl back would leave the person nothing to
-     * change.
+     * Where a redirect of a probe of $publicUrl sends someone, in the form to tell them: the public URL it leads to when
+     * that is another one (elsewhere()); the whole Location made absolute otherwise, without the console probe's
+     * from=console. Naming $publicUrl back would leave the person nothing to change.
      */
     public static function target(string $location, string $publicUrl): string
     {
-        $absolute = self::absolute($location, $publicUrl);
-        $base = self::probeBase($absolute);
+        return self::elsewhere($location, $publicUrl) ?? self::withoutProbeQuery(self::absolute($location, $publicUrl));
+    }
 
-        return $base !== null && $base !== self::canonical(rtrim($publicUrl, '/')) ? $base : self::withoutProbeQuery($absolute);
+    /**
+     * The other public URL a redirect of a probe of $publicUrl leads to: the Location made absolute and cut back to
+     * before /install/probe/, when it keeps the probe's path and is not $publicUrl itself. The scheme and host in either
+     * case, and a trailing / on $publicUrl, name the same URL. Null otherwise.
+     */
+    public static function elsewhere(string $location, string $publicUrl): ?string
+    {
+        $base = self::probeBase(self::absolute($location, $publicUrl));
+
+        return $base !== null && $base !== self::canonical(rtrim($publicUrl, '/')) ? $base : null;
     }
 
     /**
@@ -118,14 +126,30 @@ final class ProbeRedirect
     }
 
     /**
-     * $location without the probe's own from=console in its query; other parameters stay, and so does no empty ?.
+     * $location without the console probe's own from=console: taken out of the query, and out of a query after the
+     * fragment (Apache adds the query to a Location that has a fragment, such as a hash router's #/), with the & that
+     * followed it and a ? or & that is then left at the end. The path and the rest stay as written.
      */
     public static function withoutProbeQuery(string $location): string
     {
-        $cleaned = (string) preg_replace('/([?&])from=console(?=&|\z)/', '$1', $location);
-        $cleaned = str_replace('?&', '?', $cleaned);
-        $cleaned = (string) preg_replace('/&&+/', '&', $cleaned);
+        $fragment = strcspn($location, '#');
 
-        return rtrim($cleaned, '?&');
+        return self::withoutProbeParameter(substr($location, 0, $fragment)) . self::withoutProbeParameter(substr($location, $fragment));
+    }
+
+    /**
+     * $part (a URL before its fragment, or the fragment) without from=console in what follows its first ?.
+     */
+    private static function withoutProbeParameter(string $part): string
+    {
+        $query = strcspn($part, '?');
+
+        if ($query === strlen($part)) {
+            return $part;
+        }
+
+        $cleaned = (string) preg_replace('/(?<=[?&])from=console(?:&|\z)/', '', substr($part, $query), -1, $taken);
+
+        return substr($part, 0, $query) . ($taken > 0 ? rtrim($cleaned, '?&') : $cleaned);
     }
 }

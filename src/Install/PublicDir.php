@@ -63,9 +63,13 @@ final readonly class PublicDir
                 return null;
             }
 
-            return $served === false
+            if ($served !== false) {
+                return $directory . ' は、ほかの Re:無事（' . $pointed . '）の公開ディレクトリです。';
+            }
+
+            return self::isGone($pointed)
                 ? $directory . ' は、' . $pointed . ' にあった Re:無事 の公開ディレクトリです（今はありません）。使い直すなら、' . $directory . ' の中身を消してから、もう一度流してください。'
-                : $directory . ' は、ほかの Re:無事（' . $pointed . '）の公開ディレクトリです。';
+                : $directory . ' は、' . $pointed . ' の Re:無事 の公開ディレクトリですが、その場所を確かめられません（入れない場所か、外れているディスクかもしれません）。その Re:無事 をもう使わないなら、' . $directory . ' の中身を消してから、もう一度流してください。';
         }
 
         $names = $exists ? array_values(array_diff((array) scandir($directory), ['.', '..'])) : [];
@@ -150,6 +154,24 @@ final readonly class PublicDir
         $root = require $pointer;
 
         return is_string($root) ? $root : null;
+    }
+
+    /**
+     * Whether $path is surely not there: the nearest directory above it that can be listed lacks the next name toward
+     * it. A relative path, or one under a directory this user cannot list (another user's home, a disk that is not
+     * mounted), cannot be told gone.
+     */
+    private static function isGone(string $path): bool
+    {
+        $parent = dirname($path);
+
+        if (!str_starts_with($path, '/') || $parent === $path) {
+            return false;
+        }
+
+        $names = @scandir($parent);
+
+        return $names === false ? self::isGone($parent) : !in_array(basename($path), $names, true);
     }
 
     private function makeDirectory(string $directory, int $mode): void
