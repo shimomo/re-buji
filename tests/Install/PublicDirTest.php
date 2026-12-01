@@ -239,23 +239,47 @@ final class PublicDirTest extends TestCase
             $publicDir = new PublicDir(new Paths($this->copy($dir)));
             mkdir($locked);
             chmod($locked, 0000);
+            mkdir($dir . '/mnt');
             $said = [];
 
-            // One this user cannot look into (another user's home, a disk that is not mounted), and one written relative.
-            foreach ([$locked . '/re-buji', 'moved-away/re-buji'] as $i => $pointed) {
+            // One under a directory this user cannot look into (another user's home), and two under an empty one, as where a
+            // disk is not mounted.
+            foreach ([$locked . '/re-buji', $dir . '/mnt/re-buji', $dir . '/mnt/data/re-buji'] as $i => $pointed) {
                 $public = $dir . '/www' . $i;
                 mkdir($public);
                 file_put_contents($public . '/rebuji-root.php', "<?php\n\nreturn " . var_export($pointed, true) . ";\n");
                 $said[] = $publicDir->problem($public);
             }
 
-            // Either may still be a copy in use, so neither is called gone, and clearing it is offered only if it is not.
+            // Each may still be a copy in use, so none is called gone, and clearing it is offered only if it is not.
             $this->assertSame([
                 $dir . '/www0 は、' . $locked . '/re-buji の Re:無事 の公開ディレクトリですが、その場所を確かめられません（入れない場所か、外れているディスクかもしれません）。その Re:無事 をもう使わないなら、' . $dir . '/www0 の中身を消してから、もう一度流してください。',
-                $dir . '/www1 は、moved-away/re-buji の Re:無事 の公開ディレクトリですが、その場所を確かめられません（入れない場所か、外れているディスクかもしれません）。その Re:無事 をもう使わないなら、' . $dir . '/www1 の中身を消してから、もう一度流してください。',
+                $dir . '/www1 は、' . $dir . '/mnt/re-buji の Re:無事 の公開ディレクトリですが、その場所を確かめられません（入れない場所か、外れているディスクかもしれません）。その Re:無事 をもう使わないなら、' . $dir . '/www1 の中身を消してから、もう一度流してください。',
+                $dir . '/www2 は、' . $dir . '/mnt/data/re-buji の Re:無事 の公開ディレクトリですが、その場所を確かめられません（入れない場所か、外れているディスクかもしれません）。その Re:無事 をもう使わないなら、' . $dir . '/www2 の中身を消してから、もう一度流してください。',
             ], $said);
         } finally {
             @chmod($locked, 0700);
+            TemporaryDirectory::remove($dir);
+        }
+    }
+
+    #[Test]
+    public function saysWhyItCannotCheckACopyNamedByARelativePath(): void
+    {
+        $dir = TemporaryDirectory::create();
+
+        try {
+            $publicDir = new PublicDir(new Paths($this->copy($dir)));
+            $public = $dir . '/www';
+            mkdir($public);
+            // place() always writes the full path; this one was written by hand.
+            file_put_contents($public . '/rebuji-root.php', "<?php\n\nreturn 'moved-away/re-buji';\n");
+
+            $this->assertSame(
+                $public . ' は、moved-away/re-buji の Re:無事 の公開ディレクトリですが、その場所を確かめられません（rebuji-root.php に相対パスで書いてあるので、どこを指すか分かりません）。その Re:無事 をもう使わないなら、' . $public . ' の中身を消してから、もう一度流してください。',
+                $publicDir->problem($public),
+            );
+        } finally {
             TemporaryDirectory::remove($dir);
         }
     }
