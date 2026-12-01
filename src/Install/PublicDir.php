@@ -67,6 +67,10 @@ final readonly class PublicDir
                 return $directory . ' は、ほかの Re:無事（' . $pointed . '）の公開ディレクトリです。';
             }
 
+            if (!str_starts_with($pointed, '/')) {
+                return $directory . ' は、' . $pointed . ' の Re:無事 の公開ディレクトリですが、その場所を確かめられません（rebuji-root.php に相対パスで書いてあるので、どこを指すか分かりません）。その Re:無事 をもう使わないなら、' . $directory . ' の中身を消してから、もう一度流してください。';
+            }
+
             return self::isGone($pointed)
                 ? $directory . ' は、' . $pointed . ' にあった Re:無事 の公開ディレクトリです（今はありません）。使い直すなら、' . $directory . ' の中身を消してから、もう一度流してください。'
                 : $directory . ' は、' . $pointed . ' の Re:無事 の公開ディレクトリですが、その場所を確かめられません（入れない場所か、外れているディスクかもしれません）。その Re:無事 をもう使わないなら、' . $directory . ' の中身を消してから、もう一度流してください。';
@@ -157,21 +161,27 @@ final readonly class PublicDir
     }
 
     /**
-     * Whether $path is surely not there: the nearest directory above it that can be listed lacks the next name toward
-     * it. A relative path, or one under a directory this user cannot list (another user's home, a disk that is not
-     * mounted), cannot be told gone.
+     * Whether the absolute $path is surely not there: the nearest directory above it that can be listed holds other
+     * names, but not the next one toward it. Under a directory this user cannot list (another user's home), or under an
+     * empty one (the mount point of a disk that is not mounted), it cannot be told gone.
      */
     private static function isGone(string $path): bool
     {
         $parent = dirname($path);
 
-        if (!str_starts_with($path, '/') || $parent === $path) {
+        if ($parent === $path) {
             return false;
         }
 
         $names = @scandir($parent);
 
-        return $names === false ? self::isGone($parent) : !in_array(basename($path), $names, true);
+        if ($names === false) {
+            return self::isGone($parent);
+        }
+
+        $names = array_diff($names, ['.', '..']);
+
+        return $names !== [] && !in_array(basename($path), $names, true);
     }
 
     private function makeDirectory(string $directory, int $mode): void
