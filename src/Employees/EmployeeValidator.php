@@ -19,7 +19,7 @@ final class EmployeeValidator
      * Looser than RFC 5322 on purpose: Japanese mobile carriers still have addresses with consecutive dots or a dot
      * before "@" (taro..yamada@docomo.ne.jp), which filter_var() refuses. ASCII only; one "@"; a domain with a dot.
      */
-    private const string ADDRESS_PATTERN = '/^[A-Za-z0-9!#$%&\'*+\/=?^_`{|}~.\-]{1,64}@(?:[A-Za-z0-9](?:[A-Za-z0-9\-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$/';
+    private const string ADDRESS_PATTERN = '/\A[A-Za-z0-9!#$%&\'*+\/=?^_`{|}~.\-]{1,64}@(?:[A-Za-z0-9](?:[A-Za-z0-9\-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}\z/';
 
     public function __construct(private readonly EmployeeRepository $employees)
     {

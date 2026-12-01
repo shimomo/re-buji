@@ -122,7 +122,8 @@ final class Settings
 
         $from = $this->environmentValue('mail.from_address');
 
-        if ($from !== null && !EmployeeValidator::isAddress($from)) {
+        // Sending trims it (Symfony's Address), so a newline at the end, as a YAML block leaves, has always passed.
+        if ($from !== null && !EmployeeValidator::isAddress(str_ends_with($from, "\n") ? substr($from, 0, -1) : $from)) {
             $errors[] = self::ENVIRONMENT['mail.from_address'] . ' がメールアドレスの形ではありません。';
         }
 

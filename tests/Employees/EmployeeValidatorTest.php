@@ -62,6 +62,13 @@ final class EmployeeValidatorTest extends TestCase
     }
 
     #[Test]
+    public function refusesAnAddressEndingInANewline(): void
+    {
+        $this->assertTrue(EmployeeValidator::isAddress('taro@example.com'));
+        $this->assertFalse(EmployeeValidator::isAddress("taro@example.com\n"));
+    }
+
+    #[Test]
     public function refusesCodesTheEarthquakeInformationCannotUse(): void
     {
         [$validator] = $this->validator();
