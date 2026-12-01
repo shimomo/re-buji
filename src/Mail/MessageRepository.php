@@ -120,9 +120,10 @@ final class MessageRepository
 
     /**
      * The latest mail that went out to the address, for a bounce that does not say which mail it returns. One row is
-     * read, not every mail ever sent: the table grows by everyone at each quake. LOWER() gives the same mail as comparing
-     * address keys in PHP because addresses that are sent to are ASCII only (EmployeeValidator): SQLite's LOWER() folds
-     * only A to Z, and MySQL's default collation would also ignore accents.
+     * read, not every mail ever sent: the table grows by everyone at each quake. For the addresses of employees, which
+     * are ASCII only (EmployeeValidator), LOWER() finds the mail comparing address keys in PHP would. A check mail
+     * (console check --to=) may go to an address that is not: there SQLite's LOWER() folds only A to Z where the key
+     * folds every letter, and MySQL's default collation also ignores accents, on both sides of the comparison.
      *
      * @return array{id: int, notificationId: ?int, address: string}|null
      */
