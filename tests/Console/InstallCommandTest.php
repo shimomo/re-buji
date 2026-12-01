@@ -763,6 +763,7 @@ final class InstallCommandTest extends TestCase
     {
         $root = $this->root();
         $dir = TemporaryDirectory::create();
+        $other = $this->root();
 
         try {
             $args = ['--public=' . $dir . '/www', '--php=' . self::PHP];
@@ -772,14 +773,13 @@ final class InstallCommandTest extends TestCase
             $this->assertStringContainsString($dir . '/www を開く URL（例：https://anpi.example.jp）：', $io->output());
 
             // Without --public (and none remembered from a run before), the copy's own place is named.
-            $other = $this->root();
             [, $io] = $this->install($other, ['--php=' . self::PHP], "https://example.jp\n", new RecordingMailSender(), new FakeMailbox(), $overrides);
-            TemporaryDirectory::remove($other);
 
             $this->assertStringContainsString($other . ' を開く URL（例：https://anpi.example.jp）：', $io->output());
         } finally {
             TemporaryDirectory::remove($root);
             TemporaryDirectory::remove($dir);
+            TemporaryDirectory::remove($other);
         }
     }
 

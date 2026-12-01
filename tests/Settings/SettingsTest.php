@@ -202,6 +202,18 @@ final class SettingsTest extends TestCase
     }
 
     #[Test]
+    public function acceptsAFromAddressEndingInANewlineFromTheEnvironment(): void
+    {
+        // A YAML block (|) leaves a newline at the end; the mailer drops it when it sends.
+        $settings = new Settings($this->migrated('sqlite'), new FrozenClock(), new Environment([
+            'REBUJI_ENV_CONFIG' => '1',
+            'REBUJI_MAIL_FROM_ADDRESS' => "anpi@example.jp\n",
+        ]));
+
+        $this->assertSame([], $settings->environmentErrors());
+    }
+
+    #[Test]
     public function blankEnvironmentValuesAreNotLocked(): void
     {
         $db = $this->migrated('sqlite');
