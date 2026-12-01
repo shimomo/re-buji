@@ -175,13 +175,15 @@ final class QuakeWorld
     }
 
     /**
-     * How many statements the world's database prepares while $run runs: what a page costs on MySQL, where each one is
-     * a trip to another server.
+     * How many statements the world's database prepares while $run runs: on MySQL, each is a trip to another server, as
+     * are the exec() calls and transactions it does not count.
      */
     public function statementsDuring(callable $run): int
     {
         $pdo = (new ReflectionProperty(Database::class, 'pdo'))->getValue($this->db);
         assert($pdo instanceof PDO);
+        /** @var array{0: class-string<PDOStatement>, 1?: array<array-key, mixed>} $previous */
+        $previous = $pdo->getAttribute(PDO::ATTR_STATEMENT_CLASS);
         CountedStatement::$prepared = 0;
         CountedStatement::$executed = [];
         CountedStatement::$rows = 0;
@@ -190,7 +192,7 @@ final class QuakeWorld
         try {
             $run();
         } finally {
-            $pdo->setAttribute(PDO::ATTR_STATEMENT_CLASS, [PDOStatement::class]);
+            $pdo->setAttribute(PDO::ATTR_STATEMENT_CLASS, $previous);
         }
 
         return CountedStatement::$prepared;
