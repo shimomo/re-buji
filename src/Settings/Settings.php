@@ -122,8 +122,7 @@ final class Settings
 
         $from = $this->environmentValue('mail.from_address');
 
-        // Sending trims it (Symfony's Address), so a newline at the end, as a YAML block leaves, has always passed.
-        if ($from !== null && !EmployeeValidator::isAddress(str_ends_with($from, "\n") ? substr($from, 0, -1) : $from)) {
+        if ($from !== null && !EmployeeValidator::isAddress($from)) {
             $errors[] = self::ENVIRONMENT['mail.from_address'] . ' がメールアドレスの形ではありません。';
         }
 
@@ -148,15 +147,24 @@ final class Settings
 
     private function environmentValue(string $name): ?string
     {
-        return $this->lockedBy($name) === null ? null : $this->environment->get(self::ENVIRONMENT[$name]);
+        if ($this->lockedBy($name) === null) {
+            return null;
+        }
+
+        $value = (string) $this->environment->get(self::ENVIRONMENT[$name]);
+
+        // Sending trims it (Symfony's Address), so a newline at the end, as a YAML block leaves, has always passed.
+        return $name === 'mail.from_address' && str_ends_with($value, "\n") ? substr($value, 0, -1) : $value;
     }
 
     public function get(string $name): string
     {
         self::assertKnown($name);
 
-        if ($this->lockedBy($name) !== null) {
-            return (string) $this->environment->get(self::ENVIRONMENT[$name]);
+        $locked = $this->environmentValue($name);
+
+        if ($locked !== null) {
+            return $locked;
         }
 
         $value = $this->db->fetchValue('SELECT value FROM settings WHERE name = ?', [$name]);

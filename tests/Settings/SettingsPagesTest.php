@@ -448,6 +448,28 @@ final class SettingsPagesTest extends TestCase
     }
 
     #[Test]
+    public function savesWithAnEnvironmentFromAddressEndingInANewline(): void
+    {
+        // A YAML block (|) leaves a newline at the end: boot lets it through, and so does this page.
+        $environment = new Environment([
+            'REBUJI_ENV_CONFIG' => '1',
+            'REBUJI_SMTP_HOST' => 'env.example',
+            'REBUJI_MAIL_FROM_ADDRESS' => "anpi@example.co.jp\n",
+        ]);
+        [$app, $container, $root] = TestApp::installed([Environment::class => $environment, MailSender::class => new RecordingMailSender(), ClockInterface::class => new FrozenClock()]);
+
+        try {
+            TestApp::logIn($app, $container);
+            $response = $app->handle(TestApp::request('POST', '/settings', ['mail_from_name' => '総務部'] + self::form() + self::imap() + TestApp::csrf($container)));
+
+            $this->assertSame(302, $response->getStatusCode(), (string) $response->getBody());
+            $this->assertSame('総務部', self::settings($container)->get('mail.from_name'));
+        } finally {
+            TemporaryDirectory::remove($root);
+        }
+    }
+
+    #[Test]
     public function aRestartKeepsTheSinceOfAMailboxSavedHere(): void
     {
         $clock = new FrozenClock();
