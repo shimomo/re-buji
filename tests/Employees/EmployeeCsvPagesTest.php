@@ -51,8 +51,7 @@ final class EmployeeCsvPagesTest extends TestCase
         [$app, $container, $root] = $this->loggedIn();
 
         try {
-            $csv = implode(',', EmployeeCsv::HEADER) . "\r\n,安否 花子,,hanako@example.com,,,,1310100,,,,,,,,,,,\r\n";
-            $response = $this->upload($app, $container, $csv);
+            $response = $this->upload($app, $container, self::oneEmployee());
 
             $this->assertSame(302, $response->getStatusCode());
             $this->assertSame('/employees', $response->getHeaderLine('Location'));
