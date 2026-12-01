@@ -57,6 +57,35 @@ final class ProbeTest extends TestCase
     }
 
     #[Test]
+    public function takesAFromThatIsNotTextAsNone(): void
+    {
+        [$app, , $root] = TestApp::create();
+        $warnings = [];
+
+        try {
+            $nonce = str_repeat('ab', 16);
+            file_put_contents($root . '/storage/install-probe.txt', $nonce);
+            set_error_handler(static function (int $level, string $message) use (&$warnings): bool {
+                $warnings[] = $message;
+
+                return true;
+            });
+
+            try {
+                $response = $app->handle(TestApp::request('GET', '/install/probe/' . $nonce . '?from[]=console'));
+            } finally {
+                restore_error_handler();
+            }
+
+            // The installer's answer, as for any other from, and no warning about converting an array.
+            $this->assertSame([], $warnings);
+            $this->assertSame($nonce, (string) $response->getBody());
+        } finally {
+            TemporaryDirectory::remove($root);
+        }
+    }
+
+    #[Test]
     public function recordsABrowsersVisit(): void
     {
         [$app, , $root] = TestApp::create();
