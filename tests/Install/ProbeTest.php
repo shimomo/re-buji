@@ -51,6 +51,7 @@ final class ProbeTest extends TestCase
             $response = $app->handle(TestApp::request('GET', '/install/probe/' . $nonce . '?from=other'));
 
             $this->assertSame($nonce, (string) $response->getBody());
+            $this->assertSame('text/plain; charset=utf-8', $response->getHeaderLine('Content-Type'));
         } finally {
             TemporaryDirectory::remove($root);
         }
@@ -153,6 +154,32 @@ final class ProbeTest extends TestCase
         $this->assertNull(WebSide::fromAnswer('n1', 'n1'));
         $this->assertNull(WebSide::fromAnswer('{"nonce":"n1","package_path":1,"drivers":[],"storage_writable":true}', 'n1'));
         $this->assertNull(WebSide::fromAnswer('{"nonce":"n1","package_path":null,"drivers":"sqlite","storage_writable":true}', 'n1'));
+    }
+
+    #[Test]
+    public function refusesAnAnswerWithoutThePackagePath(): void
+    {
+        // The path may be null, but the web side always says it.
+        $this->assertEquals(new WebSide(null, ['sqlite'], true), WebSide::fromAnswer('{"nonce":"n1","package_path":null,"drivers":["sqlite"],"storage_writable":true}', 'n1'));
+        $this->assertNull(WebSide::fromAnswer('{"nonce":"n1","drivers":["sqlite"],"storage_writable":true}', 'n1'));
+    }
+
+    #[Test]
+    public function leavesNoTemporaryFileWhenTheRecordCannotTakeItsPlace(): void
+    {
+        [, , $root] = TestApp::create();
+
+        try {
+            $visit = new ProbeVisit(new Paths($root));
+            $nonce = $visit->open();
+            // A folder where the record goes: the temporary file is written, but cannot be renamed over it.
+            mkdir($root . '/storage/' . ProbeVisit::FILE);
+
+            $this->assertFalse($visit->record($nonce, new WebSide(null, ['sqlite'], true)));
+            $this->assertSame([], glob($root . '/storage/*.tmp'));
+        } finally {
+            TemporaryDirectory::remove($root);
+        }
     }
 
     #[Test]

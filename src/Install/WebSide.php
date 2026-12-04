@@ -66,7 +66,7 @@ final readonly class WebSide
         $drivers = $data['drivers'] ?? null;
         $writable = $data['storage_writable'] ?? null;
 
-        if (($path !== null && !is_string($path)) || !is_array($drivers) || !array_is_list($drivers) || !is_bool($writable)) {
+        if (!array_key_exists('package_path', $data) || ($path !== null && !is_string($path)) || !is_array($drivers) || !array_is_list($drivers) || !is_bool($writable)) {
             return null;
         }
 
