@@ -7,6 +7,7 @@ namespace ReBuji\Install;
 use Psr\Http\Client\ClientExceptionInterface;
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestFactoryInterface;
+use Psr\Http\Message\ResponseInterface;
 use ReBuji\Paths;
 
 /**
@@ -34,6 +35,8 @@ final class ExposureCheck
     ];
 
     public const string PROBE_FILE = 'install-probe.txt';
+
+    private const string UNWRITABLE = '確かめるためのファイルを storage に書けません';
 
     public function __construct(private readonly ClientInterface $http, private readonly RequestFactoryInterface $requests, private readonly Paths $paths)
     {
@@ -85,10 +88,11 @@ final class ExposureCheck
 
             $status = $response->getStatusCode();
             $statuses[$url] = $status;
+            $location = self::location($response);
 
             // A redirect still stops the setup: where it leads may show the file, which is not followed.
-            if (in_array($status, [301, 302, 303, 307, 308], true) && $response->getHeaderLine('Location') !== '') {
-                $locations[$url] = $response->getHeaderLine('Location');
+            if ($location !== null) {
+                $locations[$url] = $location;
             }
 
             if ($status !== 403 && $status !== 404) {
@@ -122,33 +126,34 @@ final class ExposureCheck
      */
     public function reach(string $publicUrl): ProbeAnswer
     {
-        $nonce = bin2hex(random_bytes(16));
-        $file = $this->paths->storage(self::PROBE_FILE);
-
-        if (@file_put_contents($file, $nonce) === false) {
-            return ProbeAnswer::unreachable('確かめるためのファイルを storage に書けません');
-        }
-
         try {
-            $response = $this->http->sendRequest($this->requests->createRequest('GET', rtrim($publicUrl, '/') . '/install/probe/' . $nonce . '?from=console'));
+            $asked = $this->ask($publicUrl, '?from=console');
         } catch (ClientExceptionInterface $e) {
             return ProbeAnswer::unreachable($e->getMessage());
-        } finally {
-            @unlink($file);
         }
 
-        $status = $response->getStatusCode();
+        if ($asked === null) {
+            return ProbeAnswer::unreachable(self::UNWRITABLE);
+        }
 
-        if (in_array($status, [301, 302, 303, 307, 308], true) && $response->getHeaderLine('Location') !== '') {
-            return ProbeAnswer::redirected($response->getHeaderLine('Location'));
+        [$nonce, $response] = $asked;
+        $status = $response->getStatusCode();
+        $location = self::location($response);
+
+        if ($location !== null) {
+            return ProbeAnswer::redirected($location);
         }
 
         if ($status !== 200) {
             $detail = '状態 ' . $status;
-            $line = trim(explode("\n", trim((string) $response->getBody()))[0]);
 
-            if ($line !== '' && str_starts_with(strtolower($response->getHeaderLine('Content-Type')), 'text/plain')) {
-                $detail .= '：' . mb_substr($line, 0, 200);
+            // Only a line of plain text is worth saying; another server's page is not even read.
+            if (str_starts_with(strtolower($response->getHeaderLine('Content-Type')), 'text/plain')) {
+                $line = trim(explode("\n", trim((string) $response->getBody()))[0]);
+
+                if ($line !== '') {
+                    $detail .= '：' . mb_substr($line, 0, 200);
+                }
             }
 
             return ProbeAnswer::refused($detail);
@@ -164,26 +169,23 @@ final class ExposureCheck
      */
     private function probe(string $publicUrl): ?string
     {
-        $nonce = bin2hex(random_bytes(16));
-        $file = $this->paths->storage(self::PROBE_FILE);
-
-        if (file_put_contents($file, $nonce) === false) {
-            return '確かめるためのファイルを storage に書けません';
-        }
-
         try {
-            $response = $this->http->sendRequest($this->requests->createRequest('GET', $publicUrl . '/install/probe/' . $nonce));
+            $asked = $this->ask($publicUrl, '');
         } catch (ClientExceptionInterface $e) {
             return '接続できません：' . $e->getMessage();
-        } finally {
-            @unlink($file);
         }
 
+        if ($asked === null) {
+            return self::UNWRITABLE;
+        }
+
+        [$nonce, $response] = $asked;
         $status = $response->getStatusCode();
+        $location = self::location($response);
 
         // Where it was sent, so the person can type that URL (the screen cannot change the host, so it does not follow).
-        if (in_array($status, [301, 302, 303, 307, 308], true) && $response->getHeaderLine('Location') !== '') {
-            return '状態 ' . $status . '。転送先：' . ProbeRedirect::target($response->getHeaderLine('Location'), $publicUrl);
+        if ($location !== null) {
+            return '状態 ' . $status . '。転送先：' . ProbeRedirect::target($location, $publicUrl);
         }
 
         if ($status !== 200) {
@@ -191,5 +193,40 @@ final class ExposureCheck
         }
 
         return hash_equals($nonce, trim((string) $response->getBody())) ? null : '別の内容（状態 200）';
+    }
+
+    /**
+     * Writes a new nonce to storage/ for the probe, asks the public URL for it and removes the file again.
+     *
+     * @param string $query after the probe's path: '?from=console', or '' for the nonce alone
+     *
+     * @return array{string, ResponseInterface}|null the nonce and the answer, or null when the file cannot be written
+     *
+     * @throws ClientExceptionInterface when the request cannot be sent
+     */
+    private function ask(string $publicUrl, string $query): ?array
+    {
+        $nonce = bin2hex(random_bytes(16));
+        $file = $this->paths->storage(self::PROBE_FILE);
+
+        if (@file_put_contents($file, $nonce) === false) {
+            return null;
+        }
+
+        try {
+            return [$nonce, $this->http->sendRequest($this->requests->createRequest('GET', rtrim($publicUrl, '/') . '/install/probe/' . $nonce . $query))];
+        } finally {
+            @unlink($file);
+        }
+    }
+
+    /**
+     * Where the answer redirects, or null when it is not a redirect that names a place.
+     */
+    private static function location(ResponseInterface $response): ?string
+    {
+        $location = $response->getHeaderLine('Location');
+
+        return in_array($response->getStatusCode(), [301, 302, 303, 307, 308], true) && $location !== '' ? $location : null;
     }
 }
