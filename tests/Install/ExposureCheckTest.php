@@ -198,6 +198,7 @@ final class ExposureCheckTest extends TestCase
 
             $this->assertFalse($result->passed());
             $this->assertSame('接続できません：timed out', $result->probeFailure);
+            $this->assertFileDoesNotExist($root . '/storage/install-probe.txt');
         } finally {
             TemporaryDirectory::remove($root);
         }
@@ -351,6 +352,91 @@ final class ExposureCheckTest extends TestCase
 
             $this->assertSame(ProbeOutcome::Unreachable, $answer->outcome);
             $this->assertStringContainsString('timed out', $answer->detail);
+            $this->assertFileDoesNotExist($root . '/storage/install-probe.txt');
+        } finally {
+            TemporaryDirectory::remove($root);
+        }
+    }
+
+    #[Test]
+    public function saysItCannotWriteTheProbeWithoutAWarning(): void
+    {
+        // No storage/ to write the probe to.
+        $root = TemporaryDirectory::create();
+        $client = new FakeHttpClient();
+        $warnings = [];
+
+        try {
+            set_error_handler(static function (int $level, string $message) use (&$warnings): bool {
+                // Under @, error_reporting() keeps only the levels @ cannot silence (PHPUnit lowers it too, so the
+                // warning's own bit says nothing): what @ silences, nobody sees.
+                if ((error_reporting() & ~(E_ERROR | E_PARSE | E_CORE_ERROR | E_COMPILE_ERROR | E_USER_ERROR | E_RECOVERABLE_ERROR)) !== 0) {
+                    $warnings[] = $message;
+                }
+
+                return true;
+            });
+
+            try {
+                $result = $this->check($root, $client)->check(self::BASE);
+                $answer = $this->check($root, $client)->reach('https://example.jp/anpi');
+            } finally {
+                restore_error_handler();
+            }
+
+            $this->assertSame([], $warnings);
+            $this->assertSame('確かめるためのファイルを storage に書けません', $result->probeFailure);
+            $this->assertSame(ProbeOutcome::Unreachable, $answer->outcome);
+            $this->assertSame('確かめるためのファイルを storage に書けません', $answer->detail);
+            $this->assertSame([], $client->requested);
+        } finally {
+            TemporaryDirectory::remove($root);
+        }
+    }
+
+    #[Test]
+    public function leavesTheBodyOfARefusalThatIsNotTextUnread(): void
+    {
+        $root = $this->root();
+
+        try {
+            $response = new Response(500, ['Content-Type' => 'text/html'], '<p>Internal Server Error</p>');
+            $answer = $this->check($root, $this->answering($response))->reach('https://example.jp/anpi');
+
+            $this->assertSame(ProbeOutcome::Refused, $answer->outcome);
+            $this->assertSame('状態 500', $answer->detail);
+            // Only a line of plain text is said; another server's page is not read at all.
+            $this->assertSame(0, $response->getBody()->tell());
+        } finally {
+            TemporaryDirectory::remove($root);
+        }
+    }
+
+    #[Test]
+    public function cutsTheLineOfARefusalAt200Characters(): void
+    {
+        $root = $this->root();
+
+        try {
+            $response = new Response(500, ['Content-Type' => 'text/plain; charset=utf-8'], str_repeat('あ', 250) . "\n2 行め\n");
+            $answer = $this->check($root, $this->answering($response))->reach('https://example.jp/anpi');
+
+            $this->assertSame('状態 500：' . str_repeat('あ', 200), $answer->detail);
+        } finally {
+            TemporaryDirectory::remove($root);
+        }
+    }
+
+    #[Test]
+    public function refusesARedirectWithoutALocation(): void
+    {
+        $root = $this->root();
+
+        try {
+            $answer = $this->check($root, $this->answering(new Response(302)))->reach('https://example.jp/anpi');
+
+            $this->assertSame(ProbeOutcome::Refused, $answer->outcome);
+            $this->assertSame('状態 302', $answer->detail);
         } finally {
             TemporaryDirectory::remove($root);
         }
