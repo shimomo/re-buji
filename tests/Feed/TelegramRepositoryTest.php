@@ -15,6 +15,7 @@ use ReBuji\Feed\TelegramRepository;
 use ReBuji\Tests\Support\FrozenClock;
 use ReBuji\Tests\Support\JmaSamples;
 use ReBuji\Tests\Support\TestDatabase;
+use ReBuji\Time;
 
 /**
  * @author shimomo
@@ -43,6 +44,27 @@ final class TelegramRepositoryTest extends TestCase
         $telegrams->markProcessed('20090811050711', $at);
 
         $this->assertSame(['20100705065610'], $telegrams->unprocessedEventIds());
+    }
+
+    #[Test]
+    #[DataProvider('drivers')]
+    public function passesOverATelegramThatCannotBeReadReportedAtTheSameTime(string $driver): void
+    {
+        $db = $this->migrated($driver);
+        $telegrams = new TelegramRepository($db);
+        $at = new DateTimeImmutable('2009-08-10T20:12:00Z');
+        $reportedAt = new DateTimeImmutable('2009-08-11T05:09:00+09:00');
+        JmaSamples::store($telegrams, $at, '32-35_07_01_100915_VXSE51.xml');
+        // Reported at the same time as the 震度速報 and stored after it (a larger id), but it cannot be read.
+        $db->execute(
+            'INSERT INTO telegrams (url, event_id, status, title, info_type, reported_at, received_at, processed_at, xml) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?)',
+            ['https://example.com/broken.xml', '20090811050711', '通常', '震源・震度に関する情報', '発表', Time::format($reportedAt), Time::format($at), '<Report>'],
+        );
+
+        $latest = $telegrams->latestOf('20090811050711', $reportedAt);
+
+        $this->assertSame('震度速報', $latest['title'] ?? null);
+        $this->assertEquals($reportedAt, $latest['reportedAt'] ?? null);
     }
 
     #[Test]

@@ -92,19 +92,29 @@ final class TelegramRepository
     }
 
     /**
-     * The newest telegram of the event reported by then: given the event's last readable report, what the judgement
-     * was based on (a newer telegram that cannot be read is not).
+     * The newest telegram of the event reported by then that can be read: given the event's last readable report, what
+     * the judgement was based on. One that cannot be read is passed over, even when it was reported at the same time.
      *
      * @return array{title: string, reportedAt: DateTimeImmutable}|null
      */
     public function latestOf(string $eventId, DateTimeImmutable $reportedBy): ?array
     {
-        $row = $this->db->fetchOne(
-            'SELECT title, reported_at FROM telegrams WHERE event_id = ? AND reported_at <= ? ORDER BY reported_at DESC, id DESC LIMIT 1',
+        $rows = $this->db->fetchAll(
+            'SELECT title, reported_at, xml FROM telegrams WHERE event_id = ? AND reported_at <= ? ORDER BY reported_at DESC, id DESC',
             [$eventId, Time::format($reportedBy)],
         );
 
-        return $row === null ? null : ['title' => (string) $row['title'], 'reportedAt' => Time::parse((string) $row['reported_at'])];
+        foreach ($rows as $row) {
+            try {
+                Report::fromString((string) $row['xml']);
+            } catch (Throwable) {
+                continue;
+            }
+
+            return ['title' => (string) $row['title'], 'reportedAt' => Time::parse((string) $row['reported_at'])];
+        }
+
+        return null;
     }
 
     public function markProcessed(string $eventId, DateTimeImmutable $now): void
