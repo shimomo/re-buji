@@ -61,7 +61,7 @@ final class ConsoleExposure
         $base = PackagePath::url($web->packagePath, $publicUrl);
 
         if ($reached->byBrowser) {
-            return $this->askOwner($io, 'ブラウザで次の URL を開き、どれも表示されない（403 か 404 になる）ことを確かめてください：', $this->urls($base, ExposureCheck::PATHS), '✓ ブラウザで確かめました');
+            return $this->askOwner($io, 'ブラウザで次の URL を開き、どれも表示されない（403 か 404 になる）ことを確かめてください：', $this->urls($base, ExposureCheck::PATHS));
         }
 
         $result = $this->check->files($base);
@@ -75,7 +75,7 @@ final class ConsoleExposure
         }
 
         if ($result->unreachable !== []) {
-            return $this->askOwner($io, 'サーバーから次の URL を確かめられませんでした。ブラウザで開き、どれも表示されない（403 か 404 になる）ことを確かめてください：', $result->unreachable, '✓ ブラウザで確かめました');
+            return $this->askOwner($io, 'サーバーから次の URL を確かめられませんでした。ブラウザで開き、どれも表示されない（403 か 404 になる）ことを確かめてください：', $result->unreachable);
         }
 
         $io->line('✓ この URL がこの Re:無事 に届き、データベースや設定がウェブから読めないことを確かめました');
@@ -126,7 +126,7 @@ final class ConsoleExposure
         try {
             $io->line('サーバーから ' . $publicUrl . ' に接続できませんでした（' . $detail . '）。');
             $io->line('ブラウザで次の URL を開いてください。開かれるのを待っています（10 分まで）…');
-            $io->line('  ' . $publicUrl . '/install/probe/' . $nonce . '?from=browser');
+            $io->line('  ' . rtrim($publicUrl, '/') . '/install/probe/' . $nonce . '?from=browser');
 
             $waited = 0;
 
@@ -196,7 +196,7 @@ final class ConsoleExposure
     /**
      * @param list<string> $urls
      */
-    private function askOwner(ConsoleIo $io, string $message, array $urls, string $confirmed): bool
+    private function askOwner(ConsoleIo $io, string $message, array $urls): bool
     {
         $io->line($message);
 
@@ -207,7 +207,7 @@ final class ConsoleExposure
         $answer = strtolower(trim($io->ask('どれも 403 か 404 になりましたか？ [y/N] ')));
 
         if ($answer === 'y' || $answer === 'yes') {
-            $io->line($confirmed);
+            $io->line('✓ ブラウザで確かめました');
 
             return true;
         }
