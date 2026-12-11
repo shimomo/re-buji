@@ -71,7 +71,9 @@ jobs:
       - name: Check the old PHP gets the message
         shell: bash
         run: |
+          set +e
           web=$(php public/index.php 2>&1)
+          set -e
           echo "$web"
 
           if [[ "$web" != *'PHP 8.3 以上が必要です'* || "$web" != *'サーバーの管理画面で'* ]]; then
