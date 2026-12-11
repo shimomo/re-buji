@@ -35,6 +35,14 @@ final class SetupFileTest extends TestCase
     }
 
     #[Test]
+    public function forgetsAValueEmptiedOnALaterLine(): void
+    {
+        $file = SetupFile::parse("REBUJI_SMTP_HOST=smtp.example.jp\nREBUJI_SMTP_PORT=587\nREBUJI_SMTP_HOST=\n");
+
+        $this->assertSame(['smtp_port' => '587'], $file->mail());
+    }
+
+    #[Test]
     public function readsLinesTheWayTheyAreWritten(): void
     {
         $file = SetupFile::parse(
@@ -99,8 +107,43 @@ final class SetupFileTest extends TestCase
                 SetupFile::parse('REBUJI_SMTP_PASSWORD_FILE=' . $directory . "/missing\n");
                 $this->fail('A missing file must throw.');
             } catch (RuntimeException $exception) {
-                $this->assertStringContainsString('REBUJI_SMTP_PASSWORD_FILE', $exception->getMessage());
+                $this->assertSame('設定ファイルの REBUJI_SMTP_PASSWORD_FILE が指すファイルを読めません：' . $directory . '/missing', $exception->getMessage());
             }
+        } finally {
+            TemporaryDirectory::remove($directory);
+        }
+    }
+
+    #[Test]
+    public function readsTheDatabasePasswordFromAFile(): void
+    {
+        $directory = TemporaryDirectory::create();
+
+        try {
+            file_put_contents($directory . '/db', "db-s3cret\n");
+            $file = SetupFile::parse("REBUJI_DB_DRIVER=mysql\nREBUJI_DB_PASSWORD_FILE=" . $directory . "/db\n");
+
+            $this->assertSame('db-s3cret', $file->database()['mysql_password'] ?? null);
+            $this->assertStringNotContainsString('db-s3cret', $file->summary());
+        } finally {
+            TemporaryDirectory::remove($directory);
+        }
+    }
+
+    #[Test]
+    public function prefersTheValueToItsFileUnlessTheValueIsEmpty(): void
+    {
+        $directory = TemporaryDirectory::create();
+
+        try {
+            file_put_contents($directory . '/secret', "from-file\n");
+            $fileLine = 'REBUJI_SMTP_PASSWORD_FILE=' . $directory . "/secret\n";
+
+            $this->assertSame('plain', SetupFile::parse("REBUJI_SMTP_PASSWORD=plain\n" . $fileLine)->mail()['smtp_password'] ?? null);
+            $this->assertSame('plain', SetupFile::parse($fileLine . "REBUJI_SMTP_PASSWORD=plain\n")->mail()['smtp_password'] ?? null);
+            // An empty value is not given, so the file is read.
+            $this->assertSame('from-file', SetupFile::parse("REBUJI_SMTP_PASSWORD=\n" . $fileLine)->mail()['smtp_password'] ?? null);
+            $this->assertSame('from-file', SetupFile::parse("REBUJI_SMTP_PASSWORD=plain\nREBUJI_SMTP_PASSWORD=\n" . $fileLine)->mail()['smtp_password'] ?? null);
         } finally {
             TemporaryDirectory::remove($directory);
         }
@@ -128,6 +171,24 @@ final class SetupFileTest extends TestCase
 
         $this->assertSame('設定ファイルから使います：REBUJI_SMTP_HOST=smtp.example.jp、REBUJI_SMTP_PASSWORD=********', $file->summary());
         $this->assertTrue($file->holdsPassword());
+    }
+
+    #[Test]
+    public function readsTheFileAsParseDoes(): void
+    {
+        $directory = TemporaryDirectory::create();
+
+        try {
+            $path = $directory . '/setup.env';
+            $contents = "REBUJI_SMTP_HOST=smtp.example.jp\nREBUJI_SMTP_PASSWORD=pw\nREBUJI_SMTP_HOTS=typo\n";
+            file_put_contents($path, $contents);
+            chmod($path, 0600);
+
+            // Only whether others can read it comes from the file itself, and none can here.
+            $this->assertEquals(SetupFile::parse($contents, $path), SetupFile::read($path));
+        } finally {
+            TemporaryDirectory::remove($directory);
+        }
     }
 
     #[Test]

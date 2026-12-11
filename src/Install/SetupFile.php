@@ -67,20 +67,17 @@ final readonly class SetupFile
             throw new RuntimeException('設定ファイルを読めません：' . $path);
         }
 
-        $parsed = self::parse($contents, $path);
         $permissions = @fileperms($path);
 
-        return new self(
-            $parsed->path,
-            $parsed->values,
-            $parsed->resolved,
-            $parsed->used,
-            $parsed->notices,
-            $permissions !== false && ($permissions & 0077) !== 0,
-        );
+        return self::fromContents($contents, $path, $permissions !== false && ($permissions & 0077) !== 0);
     }
 
     public static function parse(string $contents, string $path = ''): self
+    {
+        return self::fromContents($contents, $path, false);
+    }
+
+    private static function fromContents(string $contents, string $path, bool $readableByOthers): self
     {
         /** @var array<string, array{string, int}> $given */
         $given = [];
@@ -144,7 +141,7 @@ final readonly class SetupFile
 
         ksort($events);
 
-        return new self($path, $values, $resolved, $used, array_values($events), false);
+        return new self($path, $values, $resolved, $used, array_values($events), $readableByOthers);
     }
 
     public function path(): string
