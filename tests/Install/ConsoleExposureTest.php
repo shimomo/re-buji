@@ -406,6 +406,42 @@ final class ConsoleExposureTest extends TestCase
     }
 
     #[Test]
+    public function asksTheBrowserToOpenAUrlTypedWithATrailingSlash(): void
+    {
+        $root = $this->root();
+
+        try {
+            $io = ConsoleIo::memory();
+            $reached = $this->exposure($root, new FakeHttpClient(new FakeNetworkException('timed out'), [], false), $this->browserOpens($root))->reach(self::URL . '/', self::DIR, $io);
+
+            $this->assertInstanceOf(ReachedUrl::class, $reached);
+            $this->assertSame(self::URL, $reached->url);
+            $this->assertStringContainsString('  https://example.jp/anpi/install/probe/', $io->output());
+            $this->assertStringNotContainsString('anpi//', $io->output());
+        } finally {
+            TemporaryDirectory::remove($root);
+        }
+    }
+
+    #[Test]
+    public function asksTheBrowserAboutTheFilesWhereThePackageIsServed(): void
+    {
+        $root = $this->root();
+
+        try {
+            $io = ConsoleIo::memory("y\n");
+            $exposure = $this->exposure($root, new FakeHttpClient(new FakeNetworkException('timed out'), [], false), $this->browserOpens($root, '/re-buji'));
+
+            $this->assertTrue($this->through($exposure, $io));
+            // The package is served under /re-buji, apart from the public directory: its files are named there.
+            $this->assertStringContainsString('  https://example.jp/re-buji/storage/config.php', $io->output());
+            $this->assertStringNotContainsString('  https://example.jp/anpi/storage/', $io->output());
+        } finally {
+            TemporaryDirectory::remove($root);
+        }
+    }
+
+    #[Test]
     public function stopsWhenThePackageCanBeReadFromTheWeb(): void
     {
         $root = $this->root();
@@ -563,6 +599,7 @@ final class ConsoleExposureTest extends TestCase
             $this->assertTrue($this->through($this->exposure($root, $client), $io));
             $this->assertStringContainsString('サーバーから次の URL を確かめられませんでした', $io->output());
             $this->assertStringContainsString('  https://example.jp/anpi/bin/cron.php', $io->output());
+            $this->assertStringContainsString('✓ ブラウザで確かめました', $io->output());
         } finally {
             TemporaryDirectory::remove($root);
         }
@@ -571,11 +608,11 @@ final class ConsoleExposureTest extends TestCase
     /**
      * @return Closure(int): void
      */
-    private function browserOpens(string $root): Closure
+    private function browserOpens(string $root, ?string $packagePath = null): Closure
     {
-        return static function () use ($root): void {
+        return static function () use ($root, $packagePath): void {
             $nonce = trim((string) file_get_contents($root . '/storage/install-probe.txt'));
-            (new ProbeVisit(new Paths($root)))->record($nonce, new WebSide(null, ['sqlite'], true));
+            (new ProbeVisit(new Paths($root)))->record($nonce, new WebSide($packagePath, ['sqlite'], true));
         };
     }
 

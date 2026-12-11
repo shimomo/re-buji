@@ -14,6 +14,7 @@ use ReBuji\Database\Migrator;
 use ReBuji\Feed\TelegramRepository;
 use ReBuji\Tests\Support\FrozenClock;
 use ReBuji\Tests\Support\JmaSamples;
+use ReBuji\Tests\Support\QuakeWorld;
 use ReBuji\Tests\Support\TestDatabase;
 use ReBuji\Time;
 
@@ -65,6 +66,42 @@ final class TelegramRepositoryTest extends TestCase
 
         $this->assertSame('震度速報', $latest['title'] ?? null);
         $this->assertEquals($reportedAt, $latest['reportedAt'] ?? null);
+    }
+
+    #[Test]
+    #[DataProvider('drivers')]
+    public function findsNoneWhenNoTelegramCanBeRead(string $driver): void
+    {
+        $db = $this->migrated($driver);
+        $telegrams = new TelegramRepository($db);
+        $at = new DateTimeImmutable('2009-08-10T20:12:00Z');
+        $reportedAt = new DateTimeImmutable('2009-08-11T05:09:00+09:00');
+
+        // Two, so that it goes on past the first that cannot be read and stops after the last.
+        foreach (['https://example.com/broken-1.xml', 'https://example.com/broken-2.xml'] as $url) {
+            $db->execute(
+                'INSERT INTO telegrams (url, event_id, status, title, info_type, reported_at, received_at, processed_at, xml) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?)',
+                [$url, '20090811050711', '通常', '震度速報', '発表', Time::format($reportedAt), Time::format($at), '<Report>'],
+            );
+        }
+
+        $this->assertNull($telegrams->latestOf('20090811050711', $reportedAt));
+    }
+
+    #[Test]
+    public function readsOnlyTheNewestTelegramWhenItCanBeRead(): void
+    {
+        $world = new QuakeWorld('2009-08-10T20:12:00Z');
+        JmaSamples::store($world->telegrams, $world->clock->now(), '32-35_07_01_100915_VXSE51.xml', '32-35_07_05_100915_VXSE51.xml');
+        $latest = null;
+
+        $rows = $world->rowsReadDuring(static function () use ($world, &$latest): void {
+            $latest = $world->telegrams->latestOf('20090811050711', $world->clock->now());
+        });
+
+        $this->assertEquals(new DateTimeImmutable('2009-08-11T05:11:00+09:00'), $latest['reportedAt'] ?? null);
+        // Telegrams are large: the older one is left in the database.
+        $this->assertSame(1, $rows);
     }
 
     #[Test]
