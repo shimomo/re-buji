@@ -73,11 +73,12 @@ jobs:
         run: |
           set +e
           web=$(php public/index.php 2>&1)
+          code=$?
           set -e
           echo "$web"
 
-          if [[ "$web" != *'PHP 8.3 以上が必要です'* || "$web" != *'サーバーの管理画面で'* ]]; then
-            echo 'public/index.php did not explain the old PHP' >&2
+          if [[ "$code" != 0 || "$web" != *'PHP 8.3 以上が必要です'* || "$web" != *'サーバーの管理画面で'* ]]; then
+            echo "public/index.php did not explain the old PHP (exit code $code)" >&2
             exit 1
           fi
 
