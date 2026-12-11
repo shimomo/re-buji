@@ -99,12 +99,17 @@ final class TelegramRepository
      */
     public function latestOf(string $eventId, DateTimeImmutable $reportedBy): ?array
     {
-        $rows = $this->db->fetchAll(
-            'SELECT title, reported_at, xml FROM telegrams WHERE event_id = ? AND reported_at <= ? ORDER BY reported_at DESC, id DESC',
-            [$eventId, Time::format($reportedBy)],
-        );
+        // One at a time: telegrams are large, and the newest can almost always be read.
+        for ($offset = 0; ; $offset++) {
+            $row = $this->db->fetchOne(
+                'SELECT title, reported_at, xml FROM telegrams WHERE event_id = ? AND reported_at <= ? ORDER BY reported_at DESC, id DESC LIMIT 1 OFFSET ' . $offset,
+                [$eventId, Time::format($reportedBy)],
+            );
 
-        foreach ($rows as $row) {
+            if ($row === null) {
+                return null;
+            }
+
             try {
                 Report::fromString((string) $row['xml']);
             } catch (Throwable) {
@@ -113,8 +118,6 @@ final class TelegramRepository
 
             return ['title' => (string) $row['title'], 'reportedAt' => Time::parse((string) $row['reported_at'])];
         }
-
-        return null;
     }
 
     public function markProcessed(string $eventId, DateTimeImmutable $now): void
