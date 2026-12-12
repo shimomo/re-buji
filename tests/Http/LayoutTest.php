@@ -133,6 +133,25 @@ final class LayoutTest extends TestCase
     }
 
     #[Test]
+    public function keepsThePageInPlaceWhetherItScrollsOrNot(): void
+    {
+        $css = (string) file_get_contents(dirname(__DIR__, 2) . '/public/assets/app.css');
+
+        // The page is centred; a scrollbar that takes room on long pages only would move it sideways between pages.
+        $this->assertMatchesRegularExpression('/html\s*\{[^}]*scrollbar-gutter:stable/', $css);
+    }
+
+    #[Test]
+    public function keepsEveryColorInTheRoot(): void
+    {
+        $css = (string) file_get_contents(dirname(__DIR__, 2) . '/public/assets/app.css');
+        // Everything after the :root block, which ends at the file's first closing brace.
+        $rules = substr($css, (int) strpos($css, '}') + 1);
+
+        $this->assertSame(0, preg_match_all('/#[0-9a-fA-F]{3,8}\b/', $rules, $found), implode(', ', $found[0]));
+    }
+
+    #[Test]
     public function keepsLinksOnNeighbouringRowsApart(): void
     {
         $css = (string) file_get_contents(dirname(__DIR__, 2) . '/public/assets/app.css');
