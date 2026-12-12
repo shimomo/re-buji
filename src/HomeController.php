@@ -48,6 +48,7 @@ final class HomeController
         private readonly ReplyRepository $replies,
         private readonly ReplyReading $reading,
         private readonly QuakeBoard $board,
+        private readonly FailedTelegrams $failedTelegrams,
     ) {
         //
     }
@@ -71,7 +72,7 @@ final class HomeController
         $imapStale = $this->reading->staleWarning($now);
         $mailError = (string) $this->state->get('mail.last_error');
         $waiting = $this->notifications->countWaiting($now);
-        $failedTelegrams = self::failedTelegrams((string) $this->state->get('feed.failed_telegrams'), $tokyo);
+        $failedTelegrams = self::failedTelegrams($this->failedTelegrams->entries(), $tokyo);
         $unknownCities = $this->employees->unknownCities();
         $smtpMissing = $this->settings->smtp() === null;
         $imapMissing = $this->settings->imap() === null;
@@ -118,31 +119,15 @@ final class HomeController
     /**
      * Entries written before telegrams could fail to be read have no kind: they were all fetch failures.
      *
+     * @param list<array{kind: string, title: string, url: string, reason: string, at: string}> $entries
      * @return list<array{title: string, at: string, unreadable: bool}>
      */
-    private static function failedTelegrams(string $json, DateTimeZone $tokyo): array
+    private static function failedTelegrams(array $entries, DateTimeZone $tokyo): array
     {
-        return array_map(static function (array $entry) use ($tokyo): array {
-            $at = self::text($entry['at'] ?? null);
-
-            return [
-                'title' => self::text($entry['title'] ?? null),
-                'at' => $at === '' ? '' : Time::parse($at)->setTimezone($tokyo)->format('n月j日 G時i分'),
-                'unreadable' => ($entry['kind'] ?? null) === FailedTelegrams::READ,
-            ];
-        }, self::arraysIn(json_decode($json, true)));
-    }
-
-    /**
-     * @return list<array<array-key, mixed>>
-     */
-    private static function arraysIn(mixed $value): array
-    {
-        return is_array($value) ? array_values(array_filter($value, 'is_array')) : [];
-    }
-
-    private static function text(mixed $value): string
-    {
-        return is_string($value) ? $value : '';
+        return array_map(static fn(array $entry): array => [
+            'title' => $entry['title'],
+            'at' => $entry['at'] === '' ? '' : Time::parse($entry['at'])->setTimezone($tokyo)->format('n月j日 G時i分'),
+            'unreadable' => $entry['kind'] === FailedTelegrams::READ,
+        ], $entries);
     }
 }

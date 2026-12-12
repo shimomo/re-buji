@@ -64,10 +64,40 @@ final class FailedTelegrams
     }
 
     /**
+     * The telegrams listed, oldest first. A value missing from an entry, as in one written before kinds were kept, is
+     * an empty string.
+     *
+     * @return list<array{kind: string, title: string, url: string, reason: string, at: string}>
+     */
+    public function entries(): array
+    {
+        return array_map(static fn(array $entry): array => [
+            'kind' => self::text($entry['kind'] ?? null),
+            'title' => self::text($entry['title'] ?? null),
+            'url' => self::text($entry['url'] ?? null),
+            'reason' => self::text($entry['reason'] ?? null),
+            'at' => self::text($entry['at'] ?? null),
+        ], self::entriesIn(json_decode((string) $this->state->get(self::STATE), true)));
+    }
+
+    /**
+     * Forgets them all, once an admin has looked into them.
+     */
+    public function clear(): void
+    {
+        $this->state->set(self::STATE, '');
+    }
+
+    /**
      * @return list<array<array-key, mixed>>
      */
     private static function entriesIn(mixed $value): array
     {
         return is_array($value) ? array_values(array_filter($value, 'is_array')) : [];
+    }
+
+    private static function text(mixed $value): string
+    {
+        return is_string($value) ? $value : '';
     }
 }
