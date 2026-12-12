@@ -40,19 +40,25 @@ final readonly class Environment
         return ($this->vars['REBUJI_ENV_CONFIG'] ?? '') === '1';
     }
 
+    /**
+     * The value of $name, or of the file "<NAME>_FILE" names; null when neither is written. An empty value is the
+     * same as one not written (.env.example), for the name and for its _FILE alike.
+     */
     public function get(string $name): ?string
     {
-        if (array_key_exists($name, $this->vars)) {
-            return $this->vars[$name];
+        $value = $this->vars[$name] ?? '';
+
+        if ($value !== '') {
+            return $value;
         }
 
         $fileName = $name . '_FILE';
+        $path = $this->vars[$fileName] ?? '';
 
-        if (!array_key_exists($fileName, $this->vars)) {
+        if ($path === '') {
             return null;
         }
 
-        $path = $this->vars[$fileName];
         $contents = is_file($path) ? @file_get_contents($path) : false;
 
         if ($contents === false) {

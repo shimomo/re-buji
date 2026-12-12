@@ -121,7 +121,11 @@ final readonly class SetupFile
                 $events[$index] = '設定ファイルの ' . $name . ' は Docker だけで使う設定なので、使いません。';
             } elseif (in_array($name, $reads, true) || (str_ends_with($name, '_FILE') && in_array(substr($name, 0, -5), $reads, true))) {
                 $values[$name] = $value;
-                $used[] = $name;
+
+                // A value given beside its _FILE wins, so the file is not read.
+                if (!str_ends_with($name, '_FILE') || !isset($given[substr($name, 0, -5)])) {
+                    $used[] = $name;
+                }
             } elseif (str_starts_with($name, 'REBUJI_')) {
                 $events[$index] = '設定ファイルの ' . $name . ' は知らない名前なので、使いません。';
             }
