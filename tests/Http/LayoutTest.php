@@ -149,6 +149,8 @@ final class LayoutTest extends TestCase
         $rules = substr($css, (int) strpos($css, '}') + 1);
 
         $this->assertSame(0, preg_match_all('/#[0-9a-fA-F]{3,8}\b/', $rules, $found), implode(', ', $found[0]));
+        // Color functions too. Named colors (white, red…) are not looked for: the words come up in names such as white-space.
+        $this->assertSame(0, preg_match_all('/\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(/i', $rules, $found), implode(', ', $found[0]));
     }
 
     #[Test]

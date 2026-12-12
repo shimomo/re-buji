@@ -514,6 +514,37 @@ final class HomeTest extends TestCase
     }
 
     #[Test]
+    public function putsOneAcknowledgeButtonForAGapAndFailedTelegramsTogether(): void
+    {
+        $clock = new FrozenClock();
+        [$app, $container, $root] = TestApp::installed([ClockInterface::class => $clock]);
+
+        try {
+            TestApp::logIn($app, $container);
+            $state = $container->get(SystemState::class);
+            $this->assertInstanceOf(SystemState::class, $state);
+            $state->set('feed.last_checked_at', Time::format($clock->now()->modify('-1 minute')));
+            $state->set('feed.gap_since', Time::format($clock->now()->modify('-2 hours')));
+            $state->set('feed.failed_telegrams', json_encode([['kind' => 'fetch', 'title' => '震度速報', 'url' => 'https://example.com/a.xml', 'reason' => 'HTTP 404', 'at' => '2026-11-05T03:06:00Z']], JSON_THROW_ON_ERROR));
+
+            $body = (string) $app->handle(TestApp::request('GET', '/'))->getBody();
+
+            // One button clears both, so it stays right after the gap warning and does not come again after the telegrams.
+            $gap = strpos($body, '気象庁の情報に抜けがあります');
+            $form = strpos($body, 'action="/feed/acknowledge"');
+            $failed = strpos($body, '取れなかった電文があります：震度速報');
+            $this->assertNotFalse($gap);
+            $this->assertNotFalse($form);
+            $this->assertNotFalse($failed);
+            $this->assertLessThan($form, $gap);
+            $this->assertLessThan($failed, $form);
+            $this->assertSame(1, substr_count($body, 'action="/feed/acknowledge"'));
+        } finally {
+            TemporaryDirectory::remove($root);
+        }
+    }
+
+    #[Test]
     public function showsZeroToCheckWhenEveryoneIsChecked(): void
     {
         [$app, $container, $root] = TestApp::installed([ClockInterface::class => new FrozenClock()]);

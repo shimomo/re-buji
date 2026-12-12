@@ -303,6 +303,22 @@ final class BootCommandTest extends TestCase
     }
 
     #[Test]
+    public function bootsOnSqliteWhenTheDriverIsLeftEmpty(): void
+    {
+        $root = TemporaryDirectory::create();
+
+        try {
+            // An empty line (REBUJI_DB_DRIVER=) is the same as none, as .env.example says.
+            [$code, $io] = $this->boot($root, ['REBUJI_DB_DRIVER' => ''] + self::MAIL);
+
+            $this->assertSame(0, $code, $io->errors());
+            $this->assertFileExists($root . '/storage/database.sqlite');
+        } finally {
+            TemporaryDirectory::remove($root);
+        }
+    }
+
+    #[Test]
     public function stopsOnMalformedMail(): void
     {
         $root = TemporaryDirectory::create();
