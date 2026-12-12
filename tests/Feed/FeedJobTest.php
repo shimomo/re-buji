@@ -206,6 +206,7 @@ final class FeedJobTest extends TestCase
             $this->assertIsArray($failed);
             $this->assertCount(1, $failed);
             $this->assertIsArray($failed[0]);
+            $this->assertSame('fetch', $failed[0]['kind']);
             $this->assertSame('震度速報', $failed[0]['title']);
             $this->assertSame($url, $failed[0]['url']);
             $this->assertSame('2009-08-10T20:24:00Z', $failed[0]['at']);

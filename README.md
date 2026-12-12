@@ -66,9 +66,9 @@ composer install
 composer test       # PHPUnit
 composer analyse    # Psalm
 composer lint       # Pint
-bin/build-release.sh 0.4.18   # build/re-buji-0.4.18.zip を作る（版は src/Version.php と同じにし、コミットしてから）
-bin/release.sh check 0.4.18   # main で、リリースできるかを確かめて zip を作る
-bin/release.sh publish 0.4.18 notes.md   # 署名つきのタグと GitHub のリリースを作る
+bin/build-release.sh 0.4.19   # build/re-buji-0.4.19.zip を作る（版は src/Version.php と同じにし、コミットしてから）
+bin/release.sh check 0.4.19   # main で、リリースできるかを確かめて zip を作る
+bin/release.sh publish 0.4.19 notes.md   # 署名つきのタグと GitHub のリリースを作る
 ```
 
 ## 出典と注意

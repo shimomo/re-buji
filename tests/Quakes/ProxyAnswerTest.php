@@ -221,6 +221,28 @@ final class ProxyAnswerTest extends TestCase
         }
     }
 
+    #[Test]
+    public function goesBackToTheQuakeForAnUnknownReturnTarget(): void
+    {
+        [$app, $container, $root] = self::loggedIn();
+
+        try {
+            $records = new QuakeRecords($container);
+            $quake = $records->quake('20261105121200', '宮城県沖・最大震度6弱', '2026-11-05T03:12:00Z');
+            $contact = $records->contact($quake, Notification::SENT);
+
+            $again = $app->handle(TestApp::request('POST', '/contacts/' . $contact . '/proxy', ['from' => 'evil', 'note' => ''] + TestApp::csrf($container)));
+            $this->assertSame(200, $again->getStatusCode());
+            $this->assertStringNotContainsString('name="from"', (string) $again->getBody());
+            $this->assertStringContainsString('地震の画面に戻る', (string) $again->getBody());
+
+            $done = $app->handle(TestApp::request('POST', '/contacts/' . $contact . '/proxy', ['from' => 'evil', 'answer' => 'safe', 'note' => ''] + TestApp::csrf($container)));
+            $this->assertSame('/earthquakes/' . $quake, $done->getHeaderLine('Location'));
+        } finally {
+            TemporaryDirectory::remove($root);
+        }
+    }
+
     /**
      * @param App<ContainerInterface> $app
      */

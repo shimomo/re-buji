@@ -9,6 +9,7 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use ReBuji\Auth\AdminRepository;
+use ReBuji\Feed\FailedTelegrams;
 use ReBuji\Mail\MessageRepository;
 use ReBuji\Mail\NotificationMail;
 use ReBuji\Mail\RateLimit;
@@ -408,6 +409,7 @@ final class WatchJobTest extends TestCase
             new NullLogger(),
             new ReplyReading($world->settings, $world->state),
             new SendingAccount($world->state, $world->clock),
+            new FailedTelegrams($world->state),
         );
     }
 }

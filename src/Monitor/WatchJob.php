@@ -11,6 +11,7 @@ use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use ReBuji\Auth\AdminRepository;
 use ReBuji\Cron\CronJob;
+use ReBuji\Feed\FailedTelegrams;
 use ReBuji\Mail\MailSender;
 use ReBuji\Mail\MailUnavailable;
 use ReBuji\Mail\MessageRepository;
@@ -59,6 +60,7 @@ final class WatchJob implements CronJob
         private readonly LoggerInterface $logger,
         private readonly ReplyReading $reading,
         private readonly SendingAccount $account,
+        private readonly FailedTelegrams $failedTelegrams,
     ) {
         //
     }
@@ -158,7 +160,7 @@ final class WatchJob implements CronJob
     {
         $problems = [];
         $gap = (string) $this->state->get('feed.gap_since');
-        $failed = self::count(json_decode((string) $this->state->get('feed.failed_telegrams'), true));
+        $failed = count($this->failedTelegrams->entries());
         $mail = (string) $this->state->get('mail.last_error');
         $imap = $this->reading->lastingError($now);
 
@@ -191,10 +193,5 @@ final class WatchJob implements CronJob
         }
 
         return $problems;
-    }
-
-    private static function count(mixed $list): int
-    {
-        return is_array($list) ? count($list) : 0;
     }
 }

@@ -7,6 +7,7 @@ namespace ReBuji\Monitor;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
+use ReBuji\Feed\FailedTelegrams;
 use ReBuji\Http\Url;
 use ReBuji\SystemState;
 
@@ -18,15 +19,19 @@ use ReBuji\SystemState;
  */
 final class FeedNoticeController
 {
-    public function __construct(private readonly SystemState $state, private readonly ResponseFactoryInterface $responses, private readonly Url $url)
-    {
+    public function __construct(
+        private readonly SystemState $state,
+        private readonly FailedTelegrams $failedTelegrams,
+        private readonly ResponseFactoryInterface $responses,
+        private readonly Url $url,
+    ) {
         //
     }
 
     public function acknowledge(ServerRequestInterface $request): ResponseInterface
     {
         $this->state->set('feed.gap_since', '');
-        $this->state->set('feed.failed_telegrams', '');
+        $this->failedTelegrams->clear();
 
         return $this->responses->createResponse(302)->withHeader('Location', $this->url->to('/'));
     }

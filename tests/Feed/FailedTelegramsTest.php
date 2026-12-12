@@ -41,6 +41,66 @@ final class FailedTelegramsTest extends TestCase
         $this->assertSame(200, mb_strlen(self::reasons($state)[0]));
     }
 
+    #[Test]
+    public function listsWhatWasAddedOldestFirst(): void
+    {
+        $failed = new FailedTelegrams(self::state());
+
+        $failed->add(FailedTelegrams::FETCH, '震度速報', 'https://example.com/a.xml', 'HTTP 404', new DateTimeImmutable('2026-11-05T03:05:00Z'));
+        $failed->add(FailedTelegrams::READ, '震源・震度に関する情報', 'https://example.com/b.xml', 'not a JMA telegram', new DateTimeImmutable('2026-11-05T03:06:00Z'));
+
+        $this->assertSame([
+            ['kind' => 'fetch', 'title' => '震度速報', 'url' => 'https://example.com/a.xml', 'reason' => 'HTTP 404', 'at' => '2026-11-05T03:05:00Z'],
+            ['kind' => 'read', 'title' => '震源・震度に関する情報', 'url' => 'https://example.com/b.xml', 'reason' => 'not a JMA telegram', 'at' => '2026-11-05T03:06:00Z'],
+        ], $failed->entries());
+    }
+
+    #[Test]
+    public function keepsTheNewestTen(): void
+    {
+        $failed = new FailedTelegrams(self::state());
+
+        foreach (range(1, 11) as $n) {
+            $failed->add(FailedTelegrams::FETCH, '震度速報', 'https://example.com/' . $n . '.xml', 'HTTP 404', new DateTimeImmutable('2026-11-05T03:00:00Z'));
+        }
+
+        $this->assertSame(10, FailedTelegrams::KEPT);
+        $this->assertSame(array_map(static fn(int $n): string => 'https://example.com/' . $n . '.xml', range(2, 11)), array_column($failed->entries(), 'url'));
+    }
+
+    #[Test]
+    public function readsWhatAnOlderVersionWrote(): void
+    {
+        $state = self::state();
+        // Kinds were not kept before v0.1; and whatever else is in the list is not an entry.
+        $state->set('feed.failed_telegrams', json_encode([
+            ['title' => '震度速報', 'url' => 'https://example.com/a.xml', 'reason' => 'HTTP 404', 'at' => '2026-11-05T03:05:00Z'],
+            'broken',
+            ['title' => 7],
+        ], JSON_THROW_ON_ERROR));
+
+        $this->assertSame([
+            ['kind' => '', 'title' => '震度速報', 'url' => 'https://example.com/a.xml', 'reason' => 'HTTP 404', 'at' => '2026-11-05T03:05:00Z'],
+            ['kind' => '', 'title' => '', 'url' => '', 'reason' => '', 'at' => ''],
+        ], (new FailedTelegrams($state))->entries());
+
+        $state->set('feed.failed_telegrams', 'not json');
+        $this->assertSame([], (new FailedTelegrams($state))->entries());
+    }
+
+    #[Test]
+    public function forgetsThemAllOnceCleared(): void
+    {
+        $state = self::state();
+        $failed = new FailedTelegrams($state);
+        $failed->add(FailedTelegrams::FETCH, '震度速報', 'https://example.com/a.xml', 'HTTP 404', new DateTimeImmutable('2026-11-05T03:05:00Z'));
+
+        $failed->clear();
+
+        $this->assertSame([], $failed->entries());
+        $this->assertSame('', $state->get('feed.failed_telegrams'));
+    }
+
     private static function state(): SystemState
     {
         $db = TestDatabase::open('sqlite');
