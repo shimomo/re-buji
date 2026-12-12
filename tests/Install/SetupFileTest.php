@@ -141,12 +141,21 @@ final class SetupFileTest extends TestCase
 
             $this->assertSame('plain', SetupFile::parse("REBUJI_SMTP_PASSWORD=plain\n" . $fileLine)->mail()['smtp_password'] ?? null);
             $this->assertSame('plain', SetupFile::parse($fileLine . "REBUJI_SMTP_PASSWORD=plain\n")->mail()['smtp_password'] ?? null);
-            // An empty value is not given, so the file is read.
+            // An empty value is not given, so the file is read: the same rule as Environment::get() (Docker).
             $this->assertSame('from-file', SetupFile::parse("REBUJI_SMTP_PASSWORD=\n" . $fileLine)->mail()['smtp_password'] ?? null);
             $this->assertSame('from-file', SetupFile::parse("REBUJI_SMTP_PASSWORD=plain\nREBUJI_SMTP_PASSWORD=\n" . $fileLine)->mail()['smtp_password'] ?? null);
         } finally {
             TemporaryDirectory::remove($directory);
         }
+    }
+
+    #[Test]
+    public function leavesOutOfTheSummaryAFileItDoesNotRead(): void
+    {
+        // The value wins, so the file is not read (it need not even exist).
+        $file = SetupFile::parse("REBUJI_SMTP_PASSWORD_FILE=/run/secrets/unused\nREBUJI_SMTP_PASSWORD=plain\n");
+
+        $this->assertSame('設定ファイルから使います：REBUJI_SMTP_PASSWORD=********', $file->summary());
     }
 
     #[Test]
