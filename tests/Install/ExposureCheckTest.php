@@ -367,10 +367,11 @@ final class ExposureCheckTest extends TestCase
         $warnings = [];
 
         try {
+            $reporting = error_reporting(E_ALL);
             set_error_handler(static function (int $level, string $message) use (&$warnings): bool {
-                // Under @, error_reporting() keeps only the levels @ cannot silence (PHPUnit lowers it too, so the
-                // warning's own bit says nothing): what @ silences, nobody sees.
-                if ((error_reporting() & ~(E_ERROR | E_PARSE | E_CORE_ERROR | E_COMPILE_ERROR | E_USER_ERROR | E_RECOVERABLE_ERROR)) !== 0) {
+                // With E_ALL set here, whatever PHPUnit or php.ini had, what @ silences leaves its bit out of
+                // error_reporting(), and nobody sees it.
+                if ((error_reporting() & $level) !== 0) {
                     $warnings[] = $message;
                 }
 
@@ -382,6 +383,7 @@ final class ExposureCheckTest extends TestCase
                 $answer = $this->check($root, $client)->reach('https://example.jp/anpi');
             } finally {
                 restore_error_handler();
+                error_reporting($reporting);
             }
 
             $this->assertSame([], $warnings);
