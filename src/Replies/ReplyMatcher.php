@@ -8,11 +8,14 @@ use Psr\Clock\ClockInterface;
 use ReBuji\Database\Database;
 use ReBuji\Employees\EmployeeRepository;
 use ReBuji\Mail\MessageRepository;
+use ReBuji\Quakes\Earthquake;
 use ReBuji\Time;
 
 /**
  * Finds whose reply a mail is, in the order of design 5.2: the thread (In-Reply-To and References against the
  * Message-IDs we sent), the number in the subject, then the sender's address. Spoofing is accepted (design 5.2).
+ * When the sender's address alone leaves both an announcement and a quake or drill open, nothing is matched, so
+ * that a "received" to a notice never marks a quake contact as answered (design 6).
  *
  * @author shimomo
  */
@@ -51,13 +54,27 @@ final class ReplyMatcher
             return null;
         }
 
-        // The person's latest contact that went out within SENDER_DAYS and has no answer yet.
-        $id = $this->db->fetchValue(
-            'SELECT n.id FROM notifications n JOIN employee_emails e ON e.employee_id = n.employee_id'
-            . ' WHERE e.address_key = ? AND n.sent_count > 0 AND n.replied_at IS NULL AND n.last_sent_at >= ? ORDER BY n.last_sent_at DESC, n.id DESC LIMIT 1',
-            [EmployeeRepository::addressKey($mail->fromAddress), Time::format($this->clock->now()->modify('-' . self::SENDER_DAYS . ' days'))],
+        // Unanswered contacts, plus announcements that only inform, which stay open for the whole window.
+        $rows = $this->db->fetchAll(
+            'SELECT n.id AS id, q.kind AS kind FROM notifications n JOIN employee_emails e ON e.employee_id = n.employee_id JOIN earthquakes q ON q.id = n.earthquake_id'
+            . ' WHERE e.address_key = ? AND n.sent_count > 0 AND n.last_sent_at >= ? AND (n.replied_at IS NULL OR (q.kind = ? AND q.replies_wanted = 0))'
+            . ' ORDER BY n.last_sent_at DESC, n.id DESC',
+            [EmployeeRepository::addressKey($mail->fromAddress), Time::format($this->clock->now()->modify('-' . self::SENDER_DAYS . ' days')), Earthquake::KIND_ANNOUNCEMENT],
         );
 
-        return $id === null ? null : new ReplyMatch((int) $id, 'sender');
+        $announcements = 0;
+
+        foreach ($rows as $row) {
+            if ($row['kind'] === Earthquake::KIND_ANNOUNCEMENT) {
+                $announcements++;
+            }
+        }
+
+        // Both kinds open: we cannot tell which one the mail answers, so it is left for a person to read.
+        if ($announcements > 0 && $announcements < count($rows)) {
+            return null;
+        }
+
+        return $rows === [] ? null : new ReplyMatch((int) $rows[0]['id'], 'sender');
     }
 }

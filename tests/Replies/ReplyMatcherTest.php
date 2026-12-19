@@ -6,6 +6,7 @@ namespace ReBuji\Tests\Replies;
 
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use ReBuji\Quakes\Notification;
 use ReBuji\Replies\IncomingMail;
 use ReBuji\Replies\ReplyMatch;
 use ReBuji\Tests\Support\MailFixtures;
@@ -82,6 +83,80 @@ final class ReplyMatcherTest extends TestCase
         $world->sender()->sendFirstContacts();
 
         $this->assertNull($world->matcher()->match(IncomingMail::parse(MailFixtures::reply('stranger@example.net', '無事です', null, '無事です'))));
+    }
+
+    #[Test]
+    public function leavesASenderOnlyMailUnmatchedWhileAQuakeAndANoticeAreOpen(): void
+    {
+        $world = self::world();
+        $person = $world->person('山田 花子', '2221300');
+        $world->contact($person);
+        $world->sender()->sendFirstContacts();
+        $world->clock->advance('+10 minutes');
+        $world->contact($person, 0, quake: self::notice($world));
+        $world->sender()->sendFirstContacts();
+
+        $this->assertNull($world->matcher()->match(self::senderOnly()));
+    }
+
+    #[Test]
+    public function keepsANoticeOpenForAWeekEvenAfterAReply(): void
+    {
+        $world = self::world();
+        $person = $world->person('山田 花子', '2221300');
+        $notice = $world->contact($person, 0, quake: self::notice($world));
+        $world->sender()->sendFirstContacts();
+        $world->notifications->recordAnswer($notice, Notification::NEEDS_CHECK, 'mail', null, null, $world->clock->now());
+
+        // Nothing else is open: a second word about the notice still finds it.
+        $this->assertEquals(new ReplyMatch($notice, 'sender'), $world->matcher()->match(self::senderOnly()));
+
+        $world->clock->advance('+10 minutes');
+        $quake = $world->contact($person);
+        $world->sender()->sendFirstContacts();
+        $this->assertNull($world->matcher()->match(self::senderOnly()));
+
+        // A week after the notice, only the quake is open.
+        $world->clock->advance('+7 days');
+        $this->assertEquals(new ReplyMatch($quake, 'sender'), $world->matcher()->match(self::senderOnly()));
+    }
+
+    #[Test]
+    public function leavesASenderOnlyMailUnmatchedWhileADrillAndAnAnnouncementAreOpen(): void
+    {
+        $world = self::world();
+        $person = $world->person('山田 花子', '2221300');
+        $world->contact($person, 0, quake: $world->earthquakes->createDrill($world->clock->now()));
+        $world->sender()->sendFirstContacts();
+        $world->clock->advance('+10 minutes');
+        $world->contact($person, 0, quake: $world->earthquakes->createAnnouncement('明日の出社について', "{名前} さん\n", true, $world->clock->now()));
+        $world->sender()->sendFirstContacts();
+
+        $this->assertNull($world->matcher()->match(self::senderOnly()));
+    }
+
+    #[Test]
+    public function matchesTheLatestAnnouncementWhenOnlyAnnouncementsAreOpen(): void
+    {
+        $world = self::world();
+        $person = $world->person('山田 花子', '2221300');
+        $world->contact($person, 0, quake: self::notice($world));
+        $world->sender()->sendFirstContacts();
+        $world->clock->advance('+10 minutes');
+        $asking = $world->contact($person, 0, quake: $world->earthquakes->createAnnouncement('明日の出社について', "{名前} さん\n", true, $world->clock->now()));
+        $world->sender()->sendFirstContacts();
+
+        $this->assertEquals(new ReplyMatch($asking, 'sender'), $world->matcher()->match(self::senderOnly()));
+    }
+
+    private static function notice(QuakeWorld $world): int
+    {
+        return $world->earthquakes->createAnnouncement('明日は臨時休業します', "{名前} さん\n", false, $world->clock->now());
+    }
+
+    private static function senderOnly(): IncomingMail
+    {
+        return IncomingMail::parse(MailFixtures::reply('person1@example.com', '承知しました', null, '承知しました'));
     }
 
     private static function world(): QuakeWorld
