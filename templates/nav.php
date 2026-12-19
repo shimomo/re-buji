@@ -15,6 +15,7 @@ $tabs = [
 $row = [
     ['home', '/', 'ホーム', 0],
     ['earthquakes', '/earthquakes', '地震', $badges['held']],
+    ['announcements', '/announcements', '連絡', 0],
     ['drills', '/drills/new', '訓練', 0],
     ['unmatched', '/mail/unmatched', '照合できなかったメール', $badges['unmatched']],
     ['employees', '/employees', '従業員', 0],

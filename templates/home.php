@@ -21,7 +21,7 @@
 /** @var int|null $minutesAgo */
 /** @var bool $stopped */
 /** @var bool $waitingDecision */
-/** @var list<array{quake: ReBuji\Quakes\Earthquake, heading: string, basis: string|null, board: array{noReply: list<ReBuji\Quakes\Board\BoardRow>, needsCheck: list<ReBuji\Quakes\Board\BoardRow>, checked: list<ReBuji\Quakes\Board\BoardRow>, safe: list<ReBuji\Quakes\Board\BoardRow>, total: int}}> $active */
+/** @var list<array{quake: ReBuji\Quakes\Earthquake, heading: string, basis: string|null, board: array{noReply: list<ReBuji\Quakes\Board\BoardRow>, needsCheck: list<ReBuji\Quakes\Board\BoardRow>, checked: list<ReBuji\Quakes\Board\BoardRow>, safe: list<ReBuji\Quakes\Board\BoardRow>, total: int}|null, notice: array{failed: list<ReBuji\Quakes\Board\BoardRow>, conveyed: list<ReBuji\Quakes\Board\BoardRow>, pending: list<ReBuji\Quakes\Board\BoardRow>, sent: list<ReBuji\Quakes\Board\BoardRow>, replied: list<ReBuji\Quakes\Board\BoardRow>, total: int}|null}> $active */
 /** @var list<array{title: string, at: string, unreadable: bool}> $failedTelegrams */
 $this->layout('layout', ['title' => $title]);
 ?>
@@ -54,6 +54,9 @@ $this->layout('layout', ['title' => $title]);
 <?php endif ?>
 <?php /* 2. The quakes being followed, or the calm card. */ ?>
 <?php foreach ($active as $followed): ?>
+<?php if ($followed['quake']->isAnnouncement()): ?>
+<?= $this->insert('announcements/summary', ['quake' => $followed['quake'], 'heading' => $followed['heading'], 'board' => $followed['board'], 'notice' => $followed['notice'], 'link' => true]) ?>
+<?php continue; endif ?>
 <?= $this->insert('quakes/summary', ['quake' => $followed['quake'], 'heading' => $followed['heading'], 'basis' => $followed['basis'], 'board' => $followed['board'], 'link' => true]) ?>
 <section class="card">
 <h2>⚠ 要確認</h2>

@@ -64,7 +64,7 @@ final class NavTest extends TestCase
     }
 
     #[Test]
-    public function showsTheNameOnPhonesAndTheEightItemsOnPc(): void
+    public function showsTheNameOnPhonesAndTheNineItemsOnPc(): void
     {
         [$app, $container, $root] = TestApp::installed([ClockInterface::class => new FrozenClock()]);
 
@@ -78,7 +78,7 @@ final class NavTest extends TestCase
             $this->assertStringContainsString('class="tab" href="/more" aria-current="page"', $body);
 
             preg_match_all('#class="pc-link" href="[^"]*"[^>]*>([^<]+)#', $body, $found);
-            $this->assertSame(['ホーム', '地震', '訓練', '照合できなかったメール', '従業員', '管理者', '設定', 'DB の更新'], $found[1]);
+            $this->assertSame(['ホーム', '地震', '連絡', '訓練', '照合できなかったメール', '従業員', '管理者', '設定', 'DB の更新'], $found[1]);
         } finally {
             TemporaryDirectory::remove($root);
         }
@@ -124,12 +124,33 @@ final class NavTest extends TestCase
 
             $this->assertSame(200, $response->getStatusCode());
 
-            foreach (['/drills/new', '/admins', '/settings', '/admin/database'] as $path) {
+            foreach (['/announcements', '/drills/new', '/admins', '/settings', '/admin/database'] as $path) {
                 $this->assertStringContainsString('class="row-link" href="' . $path . '"', $body);
             }
 
+            $this->assertLessThan(strpos($body, 'href="/drills/new"'), strpos($body, 'href="/announcements"'));
+
             $this->assertStringContainsString('action="/logout"', $body);
             $this->assertStringContainsString('href="/more" aria-current="page"', $body);
+        } finally {
+            TemporaryDirectory::remove($root);
+        }
+    }
+
+    #[Test]
+    public function marksTheAnnouncementsPages(): void
+    {
+        [$app, $container, $root] = TestApp::installed([ClockInterface::class => new FrozenClock()]);
+
+        try {
+            TestApp::logIn($app, $container);
+
+            foreach (['/announcements', '/announcements/new', '/announcements/templates'] as $path) {
+                $body = (string) $app->handle(TestApp::request('GET', $path))->getBody();
+
+                $this->assertStringContainsString('class="pc-link" href="/announcements" aria-current="page"', $body, $path);
+                $this->assertStringContainsString('class="tab" href="/more" aria-current="page"', $body, $path);
+            }
         } finally {
             TemporaryDirectory::remove($root);
         }

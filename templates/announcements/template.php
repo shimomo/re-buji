@@ -23,7 +23,9 @@ $action = $id === null ? '/announcements/templates' : '/announcements/templates/
 </section>
 <form method="post" action="<?= $this->e($this->url($action)) ?>">
     <?= $this->csrf() ?>
+    <div class="card">
     <label>名前 <input name="name" value="<?= $this->e($values['name']) ?>" maxlength="50" required></label>
+    </div>
 <?= $this->insert('announcements/wording', ['values' => $values]) ?>
     <button type="submit" class="btn-primary"><?= $id === null ? '登録する' : '直す' ?></button>
     <a href="<?= $this->e($this->url('/announcements/templates')) ?>">一覧へ戻る</a>
