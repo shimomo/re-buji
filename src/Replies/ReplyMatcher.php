@@ -15,7 +15,7 @@ use ReBuji\Time;
  * Finds whose reply a mail is, in the order of design 5.2: the thread (In-Reply-To and References against the
  * Message-IDs we sent), the number in the subject, then the sender's address. Spoofing is accepted (design 5.2).
  * When the sender's address alone leaves both an announcement and a quake or drill open, nothing is matched, so
- * that a "received" to a notice never marks a quake contact as answered (design 6).
+ * that a "received" to a notice never marks a quake contact as answered (manual-contact design 6).
  *
  * @author shimomo
  */

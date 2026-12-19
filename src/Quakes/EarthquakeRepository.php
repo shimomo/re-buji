@@ -179,7 +179,7 @@ final class EarthquakeRepository
     }
 
     /**
-     * The quakes and drills still being followed (design 6.2): detected since then, not cancelled by JMA, sent or
+     * The quakes, drills and announcements still being followed (design 6.2): detected since then, not cancelled by JMA, sent or
      * released, and with at least one contact that is not skipped. Newest first.
      *
      * @return list<Earthquake>

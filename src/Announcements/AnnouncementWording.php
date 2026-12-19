@@ -7,7 +7,7 @@ namespace ReBuji\Announcements;
 use ReBuji\Text;
 
 /**
- * The one placeholder an announcement's subject and body may hold (design 5.3), and the checks on a wording. Any other
+ * The one placeholder an announcement's subject and body may hold (manual-contact design 4 and 5.3), and the checks on a wording. Any other
  * braces stay as written when sent, but are refused when a wording is saved.
  *
  * @author shimomo
@@ -23,7 +23,7 @@ final class AnnouncementWording
     public const int NAME_LENGTH = 50;
 
     /**
-     * What a new template and a new announcement start with (manual-contact design 4).
+     * What a new template starts with (a new announcement opens blank) (manual-contact design 4).
      */
     public const string SAMPLE_BODY = "{名前} さん\n\n（ここに連絡の内容を書いてください）\n\nこのメールに返信してください。本文は空のままで構いません。\n";
 
