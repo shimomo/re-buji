@@ -7,7 +7,7 @@ $this->layout('layout', ['title' => $title]);
 ?>
 <?php $this->start('nav') ?><?= $this->insert('nav', ['admin' => $admin, 'current' => 'unmatched']) ?><?php $this->stop() ?>
 <section class="card">
-<p class="muted">登録していないアドレスからのメールや、番号の無いメールです。本人からの安否の知らせなら、地震の画面の「代理で記録」で記録してください。</p>
+<p class="muted">登録していないアドレスからのメールや、番号の無いメールです。本人からの安否の知らせや連絡への返信なら、地震か連絡の画面の「代理で記録」で記録してください。</p>
 <?php if ($mails === []): ?>
 <p>照合できなかったメールはありません。</p>
 <?php else: ?>

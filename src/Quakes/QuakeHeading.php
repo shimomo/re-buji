@@ -15,7 +15,8 @@ use JmaXml\Earthquake\SeismicIntensity;
 final class QuakeHeading
 {
     /**
-     * "11月5日 3:12 ごろ　宮城県沖（M6.8）最大震度6弱", leaving out what is not known yet.
+     * "11月5日 3:12 ごろ　宮城県沖（M6.8）最大震度6弱", leaving out what is not known yet. An announcement is named by
+     * when it was sent and its subject, {名前} left as written (manual-contact design 7.3).
      */
     public static function heading(Earthquake $quake): string
     {
@@ -23,6 +24,10 @@ final class QuakeHeading
 
         if ($quake->isDrill()) {
             return $when . '　訓練';
+        }
+
+        if ($quake->isAnnouncement()) {
+            return $when . '　連絡：' . $quake->title;
         }
 
         $where = ($quake->hypocenter ?? '') . ($quake->magnitude === null ? '' : '（M' . $quake->magnitude . '）');
@@ -33,7 +38,7 @@ final class QuakeHeading
 
     public static function basis(Earthquake $quake): ?string
     {
-        if ($quake->isDrill()) {
+        if ($quake->isDrill() || $quake->isAnnouncement()) {
             return null;
         }
 

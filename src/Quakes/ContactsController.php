@@ -49,7 +49,7 @@ final class ContactsController
 
         $this->notifications->markChecked($contact->id, self::adminName($request), $this->clock->now());
 
-        return $this->backTo($contact, self::from($request->getParsedBody()));
+        return $this->backTo($contact, $this->earthquakes->find($contact->earthquakeId), self::from($request->getParsedBody()));
     }
 
     /**
@@ -59,7 +59,9 @@ final class ContactsController
      */
     public function proxyForm(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
     {
-        return $this->renderProxy($request, $this->contact($request, $args), [], ['answer' => '', 'note' => ''], self::from($request->getQueryParams()));
+        $contact = $this->contact($request, $args);
+
+        return $this->renderProxy($request, $contact, $this->earthquakes->find($contact->earthquakeId), [], ['answer' => '', 'note' => ''], self::from($request->getQueryParams()));
     }
 
     /**
@@ -68,6 +70,7 @@ final class ContactsController
     public function proxy(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
     {
         $contact = $this->contact($request, $args);
+        $quake = $this->earthquakes->find($contact->earthquakeId);
         $body = $request->getParsedBody();
         $body = is_array($body) ? $body : [];
         $from = self::from($body);
@@ -75,7 +78,12 @@ final class ContactsController
         $note = trim(str_replace("\r\n", "\n", self::text($body['note'] ?? null)));
         $errors = [];
 
-        if (!in_array($answer, [Notification::SAFE, Notification::NEEDS_CHECK], true)) {
+        if ($quake?->isAnnouncement() === true) {
+            // An announcement has one thing to record: a reply, or that the notice was passed on (manual-contact design 6).
+            if ($answer !== Notification::SAFE) {
+                $errors[] = '記録する内容を選んでください。';
+            }
+        } elseif (!in_array($answer, [Notification::SAFE, Notification::NEEDS_CHECK], true)) {
             $errors[] = '無事か要確認かを選んでください。';
         }
 
@@ -84,13 +92,13 @@ final class ContactsController
         }
 
         if ($errors !== []) {
-            return $this->renderProxy($request, $contact, $errors, ['answer' => $answer, 'note' => $note], $from);
+            return $this->renderProxy($request, $contact, $quake, $errors, ['answer' => $answer, 'note' => $note], $from);
         }
 
         $this->notifications->recordAnswer($this->answering($contact)->id, $answer, 'proxy', self::adminName($request), $note === '' ? null : $note, $this->clock->now());
         $this->flash->put('代理の記録を残しました。');
 
-        return $this->backTo($contact, $from);
+        return $this->backTo($contact, $quake, $from);
     }
 
     /**
@@ -105,15 +113,15 @@ final class ContactsController
      * @param list<string> $errors
      * @param array{answer: string, note: string} $values
      */
-    private function renderProxy(ServerRequestInterface $request, Notification $contact, array $errors, array $values, string $from): ResponseInterface
+    private function renderProxy(ServerRequestInterface $request, Notification $contact, ?Earthquake $quake, array $errors, array $values, string $from): ResponseInterface
     {
         $response = $this->responses->createResponse(200);
         $response->getBody()->write($this->templates->render('contacts/proxy', [
             'title' => '代理で記録',
             'admin' => $request->getAttribute('admin'),
             'contact' => $contact,
-            'record' => self::record($this->answering($contact)),
-            'quake' => $this->earthquakes->find($contact->earthquakeId),
+            'record' => self::record($this->answering($contact), $quake),
+            'quake' => $quake,
             'errors' => $errors,
             'values' => $values,
             'from' => $from,
@@ -133,8 +141,12 @@ final class ContactsController
     /**
      * What is on record now, so the admin sees what their record replaces.
      */
-    private static function record(Notification $contact): string
+    private static function record(Notification $contact, ?Earthquake $quake): string
     {
+        if ($quake?->isAnnouncement() === true) {
+            return self::announcementRecord($contact, $quake->repliesWanted);
+        }
+
         if ($contact->answer === null) {
             return '今の記録：まだ答えがありません';
         }
@@ -149,11 +161,33 @@ final class ContactsController
     }
 
     /**
-     * Only the fixed value 'home' sends the admin back to the home page; anything else goes to the quake.
+     * On an announcement, an admin records a reply heard by phone, or for one that only informs, that it was passed on
+     * (manual-contact design 6). Either is kept as a safe answer from a proxy.
      */
-    private function backTo(Notification $contact, string $from): ResponseInterface
+    private static function announcementRecord(Notification $contact, bool $repliesWanted): string
     {
-        $path = $from === 'home' ? '/' : '/earthquakes/' . $contact->earthquakeId;
+        if ($contact->answer === null) {
+            return $repliesWanted ? '今の記録：まだ返信がありません' : '今の記録：まだ伝えた記録がありません';
+        }
+
+        if ($contact->answerSource !== 'proxy') {
+            return '今の記録：返信あり（本人のメール）';
+        }
+
+        return '今の記録：' . ($repliesWanted ? '返信あり' : '電話などで伝えた') . '（' . ($contact->answeredBy ?? '管理者') . ' さんが代理で記録）';
+    }
+
+    /**
+     * Only the fixed value 'home' sends the admin back to the home page; anything else goes to the quake, or to the
+     * announcement.
+     */
+    private function backTo(Notification $contact, ?Earthquake $quake, string $from): ResponseInterface
+    {
+        $path = match (true) {
+            $from === 'home' => '/',
+            $quake?->isAnnouncement() === true => '/announcements/' . $contact->earthquakeId,
+            default => '/earthquakes/' . $contact->earthquakeId,
+        };
 
         return $this->responses->createResponse(302)->withHeader('Location', $this->url->to($path));
     }
