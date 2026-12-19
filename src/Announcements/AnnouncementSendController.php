@@ -31,6 +31,8 @@ final class AnnouncementSendController
 {
     private const string NONCE = 'announcement.nonce';
 
+    private const string SHOWN = 'announcement.recipients';
+
     public function __construct(
         private readonly EmployeeRepository $employees,
         private readonly AnnouncementTemplateRepository $templates,
@@ -81,6 +83,8 @@ final class AnnouncementSendController
 
         $nonce = bin2hex(random_bytes(16));
         $this->session->set(self::NONCE, $nonce);
+        // Remember who the page lists, so that sending never reaches someone it did not show
+        $this->session->set(self::SHOWN, array_map(static fn(Employee $employee): int => $employee->id, $recipients));
         $mails = array_sum(array_map(static fn(Employee $employee): int => count($employee->emails), $recipients));
 
         return $this->respond($this->views->render('announcements/confirm', [
@@ -111,10 +115,17 @@ final class AnnouncementSendController
             return $this->redirect('/announcements');
         }
 
+        $shown = $this->session->get(self::SHOWN);
         $this->session->remove(self::NONCE);
+        $this->session->remove(self::SHOWN);
         $draft = AnnouncementDraft::fromInput($input);
         $choice = RecipientChoice::fromInput($input);
-        $recipients = $choice->pick($this->active());
+        // Only those the confirm page listed and who still match: people added since are left out, people stopped since too
+        $shown = is_array($shown) ? $shown : [];
+        $recipients = array_values(array_filter(
+            $choice->pick($this->active()),
+            static fn(Employee $employee): bool => in_array($employee->id, $shown, true),
+        ));
         $errors = $this->errors($draft, $choice, $recipients);
 
         if ($errors !== []) {
