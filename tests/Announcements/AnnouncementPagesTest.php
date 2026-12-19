@@ -83,6 +83,26 @@ final class AnnouncementPagesTest extends TestCase
     }
 
     #[Test]
+    public function marksAReplyWithNoBody(): void
+    {
+        [$app, $container, $root] = TestApp::installed([ClockInterface::class => new FrozenClock()]);
+
+        try {
+            TestApp::logIn($app, $container);
+            $records = new QuakeRecords($container);
+            $id = $records->announcement('明日の出社について', '2026-11-05T03:00:00Z');
+            $answered = $records->contact($id, Notification::SENT);
+            $records->notifications->recordAnswer($answered, Notification::NEEDS_CHECK, 'mail', null, null, new DateTimeImmutable('2026-11-05T12:45:00Z'));
+
+            $page = (string) $app->handle(TestApp::request('GET', '/announcements/' . $id))->getBody();
+
+            $this->assertStringContainsString('21:45 返信（本文なし）', $page);
+        } finally {
+            TemporaryDirectory::remove($root);
+        }
+    }
+
+    #[Test]
     public function showsWhomANoticeDidNotReach(): void
     {
         [$app, $container, $root] = TestApp::installed([ClockInterface::class => new FrozenClock()]);

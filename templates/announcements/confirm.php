@@ -21,7 +21,7 @@ $this->layout('layout', ['title' => $title]);
 <?php endif ?>
 <section class="card">
 <p>件名：<?= $this->e($subject) ?></p>
-<pre><?= $this->e($body) ?></pre>
+<p><?= nl2br($this->e($body)) ?></p>
 </section>
 <section class="card">
 <p>送る相手：<?= count($recipients) ?> 人</p>

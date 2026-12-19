@@ -23,7 +23,7 @@ $this->layout('layout', ['title' => $title]);
 
 <section class="card">
 <h2>返信あり（<?= count($answered) ?> 人）</h2>
-<?= $this->insert('quakes/people', ['rows' => $answered, 'limit' => null, 'detail' => 'replied', 'check' => false, 'from' => '']) ?>
+<?= $this->insert('quakes/people', ['rows' => $answered, 'limit' => null, 'detail' => 'answered', 'check' => false, 'from' => '']) ?>
 </section>
 <?php elseif ($notice !== null): ?>
 <section class="card">
@@ -52,7 +52,7 @@ $this->layout('layout', ['title' => $title]);
 
 <section class="card">
 <h2>返信（<?= count($notice['replied']) ?> 人）</h2>
-<?= $this->insert('quakes/people', ['rows' => $notice['replied'], 'limit' => null, 'detail' => 'replied', 'check' => false, 'from' => '']) ?>
+<?= $this->insert('quakes/people', ['rows' => $notice['replied'], 'limit' => null, 'detail' => 'answered', 'check' => false, 'from' => '']) ?>
 </section>
 <?php endif ?>
 
@@ -60,7 +60,7 @@ $this->layout('layout', ['title' => $title]);
 <h2>送った文面</h2>
 <details><summary>件名と本文を開く</summary>
 <p>件名：<?= $this->e($announcement->title) ?></p>
-<pre><?= $this->e($announcement->body ?? '') ?></pre>
+<p><?= nl2br($this->e($announcement->body ?? '')) ?></p>
 </details>
 </section>
 
