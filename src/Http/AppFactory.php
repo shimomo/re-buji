@@ -7,6 +7,7 @@ namespace ReBuji\Http;
 use Psr\Container\ContainerInterface;
 use ReBuji\Admin\DatabaseUpdateController;
 use ReBuji\Admin\PendingMigrationsGate;
+use ReBuji\Announcements\AnnouncementSendController;
 use ReBuji\Announcements\AnnouncementTemplatesController;
 use ReBuji\Auth\AdminsController;
 use ReBuji\Auth\AuthMiddleware;
@@ -109,6 +110,10 @@ final class AppFactory
             $group->post('/mail/unmatched/{id:[0-9]+}/delete', [UnmatchedController::class, 'delete']);
             $group->get('/drills/new', [DrillsController::class, 'create']);
             $group->post('/drills', [DrillsController::class, 'store']);
+            $group->get('/announcements/new', [AnnouncementSendController::class, 'create']);
+            $group->post('/announcements/new', [AnnouncementSendController::class, 'back']);
+            $group->post('/announcements/confirm', [AnnouncementSendController::class, 'confirm']);
+            $group->post('/announcements', [AnnouncementSendController::class, 'store']);
             $group->get('/announcements/templates', [AnnouncementTemplatesController::class, 'index']);
             $group->get('/announcements/templates/new', [AnnouncementTemplatesController::class, 'create']);
             $group->post('/announcements/templates', [AnnouncementTemplatesController::class, 'store']);
