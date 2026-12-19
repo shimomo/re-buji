@@ -18,6 +18,11 @@ final readonly class Earthquake
     public const string KIND_DRILL = 'drill';
 
     /**
+     * A manual announcement an admin sends: its subject is the title, its wording the body.
+     */
+    public const string KIND_ANNOUNCEMENT = 'announce';
+
+    /**
      * Contacts go out on their own.
      */
     public const string AUTO = 'auto';
@@ -52,6 +57,8 @@ final readonly class Earthquake
         public string $delivery,
         public bool $late,
         public ?DateTimeImmutable $cancelledAt,
+        public ?string $body = null,
+        public bool $repliesWanted = true,
     ) {
         //
     }
@@ -59,6 +66,11 @@ final readonly class Earthquake
     public function isDrill(): bool
     {
         return $this->kind === self::KIND_DRILL;
+    }
+
+    public function isAnnouncement(): bool
+    {
+        return $this->kind === self::KIND_ANNOUNCEMENT;
     }
 
     public function isCancelled(): bool

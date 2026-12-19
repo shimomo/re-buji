@@ -69,6 +69,11 @@ final class QuakeRecords
         return $this->db->lastInsertId();
     }
 
+    public function announcement(string $subject, string $at, bool $repliesWanted = true, string $body = "{名前} さん\n\n明日は臨時休業します。\n"): int
+    {
+        return $this->earthquakes->createAnnouncement($subject, $body, $repliesWanted, new DateTimeImmutable($at));
+    }
+
     /**
      * A contact for a new employee, with that many addresses.
      */
