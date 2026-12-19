@@ -23,7 +23,7 @@ final class ReplyText
         '/^_{5,}\s*$/u',
         // The signature delimiter.
         '/^--\s?$/u',
-        // Our own subject, quoted without marks.
+        // Our own subjects, quoted without marks.
         '/\[安否確認 #/u',
         '/\[連絡 #/u',
     ];
