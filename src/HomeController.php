@@ -78,11 +78,13 @@ final class HomeController
         $imapMissing = $this->settings->imap() === null;
         $stale = $this->health->isStale();
         $feedGap = $gapSince === '' ? null : Time::parse($gapSince)->setTimezone($tokyo)->format('n月j日 G時i分');
+        // An announcement that only informs has no replies to count: it shows who was reached instead (manual-contact design 7.4).
         $active = array_map(fn(Earthquake $quake): array => [
             'quake' => $quake,
             'heading' => QuakeHeading::heading($quake),
             'basis' => QuakeHeading::basis($quake),
-            'board' => $this->board->build($quake),
+            'board' => $quake->isAnnouncement() && !$quake->repliesWanted ? null : $this->board->build($quake),
+            'notice' => $quake->isAnnouncement() && !$quake->repliesWanted ? $this->board->notice($quake) : null,
         ], $this->earthquakes->active($now->modify('-72 hours')));
         $response = $this->responses->createResponse(200);
         $response->getBody()->write($this->templates->render('home', [

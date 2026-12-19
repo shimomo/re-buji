@@ -9,6 +9,7 @@ use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use ReBuji\Employees\Employee;
 use ReBuji\Employees\EmployeeRepository;
+use ReBuji\Quakes\Earthquake;
 use ReBuji\Quakes\EarthquakeRepository;
 use ReBuji\Quakes\Notification;
 use ReBuji\Quakes\NotificationRepository;
@@ -84,11 +85,13 @@ final class NotificationSender
                 continue;
             }
 
-            $delivery = $this->deliver($run, $contact, NotificationMail::FIRST, $employee->emails);
+            $quake = $this->earthquakes->find($contact->earthquakeId);
+            $delivery = $this->deliver($run, $contact, $quake, NotificationMail::FIRST, $employee->emails);
 
             match ($delivery) {
                 Delivery::Postponed, Delivery::Unavailable => null,
-                Delivery::Sent => $this->notifications->markSent($contact->id, $run->now, $this->nextResend($run->now, 1)),
+                // A notice that only informs is never sent again.
+                Delivery::Sent => $this->notifications->markSent($contact->id, $run->now, $quake !== null && !$quake->repliesWanted ? null : $this->nextResend($run->now, 1)),
                 Delivery::Refused => $this->notifications->markFailed($contact->id),
                 Delivery::Deferred => $this->notifications->postpone($contact->id, $run->now->modify('+' . self::DEFER_MINUTES . ' minutes')),
                 Delivery::Withdrawn => $this->notifications->markCancelled($contact->id),
@@ -111,7 +114,7 @@ final class NotificationSender
         }
 
         foreach ($this->notifications->dueCancelNotices() as $contact) {
-            $delivery = $this->deliver($run, $contact, NotificationMail::CANCEL, $this->messages->sentAddresses($contact->id));
+            $delivery = $this->deliver($run, $contact, $this->earthquakes->find($contact->earthquakeId), NotificationMail::CANCEL, $this->messages->sentAddresses($contact->id));
 
             // A notice refused for now is tried again next run, like one the server could not take.
             if ($delivery !== Delivery::Postponed && $delivery !== Delivery::Unavailable && $delivery !== Delivery::Deferred) {
@@ -148,7 +151,7 @@ final class NotificationSender
                 continue;
             }
 
-            $delivery = $this->deliver($run, $contact, NotificationMail::RESEND, $addresses);
+            $delivery = $this->deliver($run, $contact, $this->earthquakes->find($contact->earthquakeId), NotificationMail::RESEND, $addresses);
 
             match ($delivery) {
                 Delivery::Postponed, Delivery::Unavailable => null,
@@ -179,10 +182,8 @@ final class NotificationSender
      *
      * @param list<string> $addresses
      */
-    private function deliver(SendingRun $run, Notification $contact, string $kind, array $addresses): Delivery
+    private function deliver(SendingRun $run, Notification $contact, ?Earthquake $quake, string $kind, array $addresses): Delivery
     {
-        $quake = $this->earthquakes->find($contact->earthquakeId);
-
         // Whatever state the contact is in, nothing but the cancel notice goes out for a cancelled quake.
         if ($quake !== null && $quake->isCancelled() && $kind !== NotificationMail::CANCEL) {
             return Delivery::Withdrawn;

@@ -30,6 +30,30 @@ use Slim\Psr7\Uri;
 final class HomeTest extends TestCase
 {
     #[Test]
+    public function followsAnAnnouncementForThreeDays(): void
+    {
+        [$app, $container, $root] = TestApp::installed([ClockInterface::class => new FrozenClock()]);
+
+        try {
+            TestApp::logIn($app, $container);
+            $records = new QuakeRecords($container);
+            $id = $records->announcement('明日は臨時休業します', '2026-11-05T02:12:00Z', false);
+            $records->notifications->markFailed($records->contact($id));
+            $records->contact($records->announcement('先週の知らせ', '2026-11-01T02:12:00Z', false), Notification::SENT);
+
+            $body = (string) $app->handle(TestApp::request('GET', '/'))->getBody();
+
+            $this->assertStringContainsString('連絡：明日は臨時休業します', $body);
+            $this->assertStringContainsString('href="/announcements/' . $id . '"', $body);
+            $this->assertStringContainsString('<span class="tile-label">届かなかった</span>', $body);
+            $this->assertStringNotContainsString('✕ 返信なし', $body);
+            $this->assertStringNotContainsString('先週の知らせ', $body);
+        } finally {
+            TemporaryDirectory::remove($root);
+        }
+    }
+
+    #[Test]
     public function warnsWhenTheFeedHasNotBeenCheckedForFifteenMinutes(): void
     {
         $clock = new FrozenClock();

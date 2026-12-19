@@ -76,7 +76,7 @@ final class EarthquakesController
      */
     public function show(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
     {
-        $quake = $this->earthquakes->find((int) ($args['id'] ?? '0')) ?? throw new HttpNotFoundException($request);
+        $quake = $this->found($request, $args);
         $page = $this->responses->createResponse(200);
         $page->getBody()->write($this->templates->render('earthquakes/show', [
             'title' => $quake->title,
@@ -131,7 +131,7 @@ final class EarthquakesController
      */
     public function delete(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
     {
-        $quake = $this->earthquakes->find((int) ($args['id'] ?? '0')) ?? throw new HttpNotFoundException($request);
+        $quake = $this->found($request, $args);
         $this->db->transaction(function () use ($quake): void {
             // Contacts of other quakes folded into this one keep the answers their people gave here, and the words.
             foreach ($this->notifications->handOverAnswers($quake->id) as [$from, $to]) {
@@ -147,6 +147,22 @@ final class EarthquakesController
         $this->flash->put('地震の記録を消しました。');
 
         return $this->redirect();
+    }
+
+    /**
+     * The quake or drill, or 404: an announcement has pages of its own (manual-contact design 7.1).
+     *
+     * @param array<string, string> $args
+     */
+    private function found(ServerRequestInterface $request, array $args): Earthquake
+    {
+        $quake = $this->earthquakes->find((int) ($args['id'] ?? '0'));
+
+        if ($quake === null || $quake->isAnnouncement()) {
+            throw new HttpNotFoundException($request);
+        }
+
+        return $quake;
     }
 
     /**

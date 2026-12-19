@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ReBuji\Quakes\Board;
 
+use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
 use JmaXml\Earthquake\SeismicIntensity;
@@ -20,7 +21,8 @@ use ReBuji\Replies\ReplyRepository;
 
 /**
  * What the manager screen shows of a quake (design 5.6): who has not replied and why, who needs checking with what
- * they wrote, and who is safe. A person folded into a related quake's contact shows that contact's answer.
+ * they wrote, and who is safe. A person folded into a related quake's contact shows that contact's answer. An
+ * announcement that asks for replies is shown the same way; one that only informs, by notice().
  *
  * @author shimomo
  */
@@ -52,41 +54,11 @@ final class QuakeBoard
      */
     public function build(Earthquake $quake): array
     {
-        $now = $this->clock->now();
-        $front = $this->notifications->addressesAtTheFront($now) ?? 1;
-        $slots = [];
         $board = ['noReply' => [], 'needsCheck' => [], 'checked' => [], 'safe' => [], 'total' => 0];
         $waiting = [];
-        $contacts = $this->notifications->forEarthquake($quake->id);
-        // Each read once for the whole board, never once a person: on MySQL every question is a trip to another server.
-        $targets = $this->notifications->foldTargetsFor($quake->id);
-        $replies = $this->replies->forEarthquake($quake->id);
-        $titles = [];
-        $addresses = null;
 
-        foreach ($contacts as $contact) {
-            if ($contact->state === Notification::SKIPPED) {
-                continue;
-            }
-
+        foreach ($this->rows($quake, self::reason(...)) as [$contact, $answering, $row, $group]) {
             $board['total']++;
-            [$answering, $foldedInto] = $this->answering($contact, $targets, $titles);
-            $nextSlot = $answering->state === Notification::PENDING ? $this->nextSlot($answering, $now, $front, $slots, $addresses) : null;
-            [$reason, $group] = self::reason($answering, $now, $nextSlot);
-            [$bodies, $autoReplies] = self::bodies($answering, $replies[$answering->id] ?? []);
-            $row = new BoardRow(
-                $answering->id,
-                $contact->employeeName,
-                $contact->employeeDepartment,
-                self::places($contact->cities),
-                $reason,
-                $answering->repliedAt === null ? null : self::time($answering->repliedAt),
-                $bodies,
-                // Once the person's own reply decides, the admin's earlier record is no longer what stands.
-                $answering->answerSource === 'proxy' && $answering->answeredBy !== null ? $answering->answeredBy . ' さんが代理で記録' : null,
-                $foldedInto,
-                $autoReplies,
-            );
 
             if ($answering->answer === Notification::NEEDS_CHECK) {
                 $board[$answering->checkedAt === null ? 'needsCheck' : 'checked'][] = $row;
@@ -101,6 +73,86 @@ final class QuakeBoard
         $board['noReply'] = array_column($waiting, 'row');
 
         return $board;
+    }
+
+    /**
+     * What the result page shows of an announcement that only informs (manual-contact design 5.5 and 7.3): whether it
+     * went out, not whether it was answered. Failed, conveyed (an admin recorded passing it on, by phone for example),
+     * pending and sent do not overlap; replied counts those who wrote back by mail, sent or not.
+     *
+     * @return array{failed: list<BoardRow>, conveyed: list<BoardRow>, pending: list<BoardRow>, sent: list<BoardRow>, replied: list<BoardRow>, total: int}
+     */
+    public function notice(Earthquake $announcement): array
+    {
+        $board = ['failed' => [], 'conveyed' => [], 'pending' => [], 'sent' => [], 'replied' => [], 'total' => 0];
+
+        foreach ($this->rows($announcement, self::noticeReason(...)) as [, $answering, $row]) {
+            $board['total']++;
+
+            if ($answering->answerSource === 'proxy' && $answering->state !== Notification::SENT) {
+                $board['conveyed'][] = $row;
+            } elseif ($answering->state === Notification::FAILED) {
+                $board['failed'][] = $row;
+            } elseif ($answering->state === Notification::PENDING || $answering->state === Notification::HELD) {
+                $board['pending'][] = $row;
+            } elseif ($answering->state === Notification::SENT) {
+                $board['sent'][] = $row;
+            }
+
+            if ($answering->answerSource === 'mail') {
+                $board['replied'][] = $row;
+            }
+        }
+
+        return $board;
+    }
+
+    /**
+     * Everyone on the board but those skipped, in the order of their contacts: the contact, the one whose answer counts
+     * for them, their row, and the group of the reason it gives.
+     *
+     * @param Closure(Notification, DateTimeImmutable, ?DateTimeImmutable): array{string, string} $reason
+     *
+     * @return list<array{Notification, Notification, BoardRow, string}>
+     */
+    private function rows(Earthquake $quake, Closure $reason): array
+    {
+        $now = $this->clock->now();
+        $front = $this->notifications->addressesAtTheFront($now) ?? 1;
+        $slots = [];
+        $rows = [];
+        $contacts = $this->notifications->forEarthquake($quake->id);
+        // Each read once for the whole board, never once a person: on MySQL every question is a trip to another server.
+        $targets = $this->notifications->foldTargetsFor($quake->id);
+        $replies = $this->replies->forEarthquake($quake->id);
+        $titles = [];
+        $addresses = null;
+
+        foreach ($contacts as $contact) {
+            if ($contact->state === Notification::SKIPPED) {
+                continue;
+            }
+
+            [$answering, $foldedInto] = $this->answering($contact, $targets, $titles);
+            $nextSlot = $answering->state === Notification::PENDING ? $this->nextSlot($answering, $now, $front, $slots, $addresses) : null;
+            [$text, $group] = $reason($answering, $now, $nextSlot);
+            [$bodies, $autoReplies] = self::bodies($answering, $replies[$answering->id] ?? []);
+            $rows[] = [$contact, $answering, new BoardRow(
+                $answering->id,
+                $contact->employeeName,
+                $contact->employeeDepartment,
+                self::places($contact->cities),
+                $text,
+                $answering->repliedAt === null ? null : self::time($answering->repliedAt),
+                $bodies,
+                // Once the person's own reply decides, the admin's earlier record is no longer what stands.
+                $answering->answerSource === 'proxy' && $answering->answeredBy !== null ? $answering->answeredBy . ' さんが代理で記録' : null,
+                $foldedInto,
+                $autoReplies,
+            ), $group];
+        }
+
+        return $rows;
     }
 
     /**
@@ -189,6 +241,25 @@ final class QuakeBoard
         }
 
         return $reason;
+    }
+
+    /**
+     * The reason on an announcement that only informs: when it went out, with a mark when an auto-reply says it will not
+     * be read for a while. A pending one an admin recorded as passed on is not sent (dueFirstContacts() takes only
+     * contacts with no answer). The rest read as on a quake.
+     *
+     * @return array{string, string} the reason shown, and its group in REASON_ORDER
+     */
+    private static function noticeReason(Notification $contact, DateTimeImmutable $now, ?DateTimeImmutable $nextSlot): array
+    {
+        return match (true) {
+            $contact->state === Notification::SENT => [
+                ($contact->firstSentAt === null ? '' : self::time($contact->firstSentAt) . ' に送信') . ($contact->autoRepliedAt === null ? '' : '（自動応答あり）'),
+                'sent',
+            ],
+            $contact->answerSource === 'proxy' && ($contact->state === Notification::PENDING || $contact->state === Notification::HELD) => ['送っていません（代理で記録したため）', 'pending'],
+            default => self::reason($contact, $now, $nextSlot),
+        };
     }
 
     /**

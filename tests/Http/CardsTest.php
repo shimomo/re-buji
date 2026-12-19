@@ -14,6 +14,7 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psr\Clock\ClockInterface;
 use Psr\Container\ContainerInterface;
+use ReBuji\Announcements\AnnouncementTemplateRepository;
 use ReBuji\Employees\EmployeeCity;
 use ReBuji\Employees\EmployeeInput;
 use ReBuji\Employees\EmployeeRepository;
@@ -74,6 +75,37 @@ final class CardsTest extends TestCase
             $held = $records->quake('20261106090000', '千葉県東方沖・最大震度5弱', '2026-11-06T00:00:00Z', Earthquake::HELD);
 
             $this->assertInCards($app, '/earthquakes', '/earthquakes/' . $quake, '/earthquakes/' . $held, '/contacts/' . $check . '/proxy');
+        } finally {
+            TemporaryDirectory::remove($root);
+        }
+    }
+
+    #[Test]
+    public function putsTheAnnouncementPagesInCards(): void
+    {
+        [$app, $container, $root] = TestApp::installed([ClockInterface::class => new FrozenClock()]);
+
+        try {
+            TestApp::logIn($app, $container);
+            $employees = $container->get(EmployeeRepository::class);
+            $this->assertInstanceOf(EmployeeRepository::class, $employees);
+            $employees->create(new EmployeeInput('青木 一郎', '総務部', ['aoki@example.com'], [new EmployeeCity('2221300', '')], '', true));
+            $templates = $container->get(AnnouncementTemplateRepository::class);
+            $this->assertInstanceOf(AnnouncementTemplateRepository::class, $templates);
+            $template = $templates->create('休業', '臨時休業', '{名前} さん', false);
+            $records = new QuakeRecords($container);
+            $announcement = $records->announcement('明日は臨時休業します', '2026-11-05T02:12:00Z');
+            $records->contact($announcement, Notification::SENT);
+
+            $this->assertInCards(
+                $app,
+                '/announcements',
+                '/announcements/new',
+                '/announcements/templates',
+                '/announcements/templates/new',
+                '/announcements/templates/' . $template,
+                '/announcements/' . $announcement,
+            );
         } finally {
             TemporaryDirectory::remove($root);
         }

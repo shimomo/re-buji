@@ -150,6 +150,22 @@ final class NotificationMailTest extends TestCase
         (new NotificationMail(new Settings($db, $clock), $clock))->testMail('admin@example.com');
     }
 
+    #[Test]
+    public function writesAnAnnouncement(): void
+    {
+        $first = self::mails()->compose(self::announcement(), self::contact([]), 'first', 'hanako@example.com');
+        $resend = self::mails()->compose(self::announcement(), self::contact([]), 'resend', 'hanako@example.com');
+
+        $this->assertSame('[連絡 #a1b2c3d4] 山田 花子 さんへ：明日は臨時休業します', $first->subject);
+        $this->assertSame("山田 花子 さん\n\n明日は臨時休業します。\n", $first->body);
+        $this->assertSame('[連絡 #a1b2c3d4] 【再送】山田 花子 さんへ：明日は臨時休業します', $resend->subject);
+    }
+
+    private static function announcement(): Earthquake
+    {
+        return new Earthquake(2, Earthquake::KIND_ANNOUNCEMENT, null, '{名前} さんへ：明日は臨時休業します', null, null, null, new DateTimeImmutable('2026-12-19T09:00:00Z'), null, null, null, Earthquake::AUTO, false, null, "{名前} さん\n\n明日は臨時休業します。\n", true);
+    }
+
     private static function mails(string $now = '2009-08-10T20:12:00Z'): NotificationMail
     {
         return new NotificationMail(self::settings(), new FrozenClock(new DateTimeImmutable($now)));

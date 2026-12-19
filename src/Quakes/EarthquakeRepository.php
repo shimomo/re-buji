@@ -16,7 +16,7 @@ use ReBuji\Time;
  */
 final class EarthquakeRepository
 {
-    private const string COLUMNS = 'id, kind, event_id, title, hypocenter, magnitude, max_intensity, detected_at, basis_title, basis_reported_at, threshold, delivery, late, cancelled_at';
+    private const string COLUMNS = 'id, kind, event_id, title, hypocenter, magnitude, max_intensity, detected_at, basis_title, basis_reported_at, threshold, delivery, late, cancelled_at, body, replies_wanted';
 
     public function __construct(private readonly Database $db, private readonly ClockInterface $clock)
     {
@@ -81,6 +81,21 @@ final class EarthquakeRepository
     }
 
     /**
+     * A manual announcement: its subject is the title, {名前} left in it to be filled in when it is sent.
+     */
+    public function createAnnouncement(string $subject, string $body, bool $repliesWanted, DateTimeImmutable $now): int
+    {
+        $at = Time::format($now);
+        $created = Time::format($this->clock->now());
+        $this->db->execute(
+            'INSERT INTO earthquakes (kind, event_id, title, detected_at, delivery, late, body, replies_wanted, created_at, updated_at) VALUES (?, NULL, ?, ?, ?, 0, ?, ?, ?, ?)',
+            [Earthquake::KIND_ANNOUNCEMENT, $subject, $at, Earthquake::AUTO, $body, $repliesWanted ? 1 : 0, $created, $created],
+        );
+
+        return $this->db->lastInsertId();
+    }
+
+    /**
      * Refreshes what the record shows. The detection time stays: lateness and delays were decided from it.
      */
     public function updateSnapshot(int $id, QuakeSnapshot $snapshot): void
@@ -101,7 +116,7 @@ final class EarthquakeRepository
     }
 
     /**
-     * Every quake and drill, newest first, with how its contacts stand.
+     * Every quake and drill (not the announcements), newest first, with how its contacts stand.
      *
      * @return list<array{earthquake: Earthquake, total: int, sent: int, waiting: int, failed: int, merged: int}>
      */
@@ -114,7 +129,8 @@ final class EarthquakeRepository
             . " (SELECT COUNT(*) FROM notifications n WHERE n.earthquake_id = earthquakes.id AND n.state IN ('pending', 'held') AND n.answer IS NULL) AS waiting,"
             . " (SELECT COUNT(*) FROM notifications n WHERE n.earthquake_id = earthquakes.id AND n.state = 'failed') AS failed,"
             . " (SELECT COUNT(*) FROM notifications n WHERE n.earthquake_id = earthquakes.id AND n.state = 'merged') AS merged"
-            . ' FROM earthquakes ORDER BY detected_at DESC, id DESC',
+            . ' FROM earthquakes WHERE kind <> ? ORDER BY detected_at DESC, id DESC',
+            [Earthquake::KIND_ANNOUNCEMENT],
         );
 
         return array_map(static fn(array $row): array => [
@@ -128,6 +144,33 @@ final class EarthquakeRepository
     }
 
     /**
+     * Every announcement, newest first, with how its contacts stand: total counts those not skipped, answered those with
+     * an answer, replied those answered by mail, and failed those that failed with no answer.
+     *
+     * @return list<array{announcement: Earthquake, total: int, answered: int, replied: int, failed: int}>
+     */
+    public function announcementSummaries(): array
+    {
+        $rows = $this->db->fetchAll(
+            'SELECT ' . self::COLUMNS . ','
+            . " (SELECT COUNT(*) FROM notifications n WHERE n.earthquake_id = earthquakes.id AND n.state <> 'skipped') AS total,"
+            . " (SELECT COUNT(*) FROM notifications n WHERE n.earthquake_id = earthquakes.id AND n.state <> 'skipped' AND n.answer IS NOT NULL) AS answered,"
+            . " (SELECT COUNT(*) FROM notifications n WHERE n.earthquake_id = earthquakes.id AND n.state <> 'skipped' AND n.answer_source = 'mail') AS replied,"
+            . " (SELECT COUNT(*) FROM notifications n WHERE n.earthquake_id = earthquakes.id AND n.state = 'failed' AND n.answer IS NULL) AS failed"
+            . ' FROM earthquakes WHERE kind = ? ORDER BY detected_at DESC, id DESC',
+            [Earthquake::KIND_ANNOUNCEMENT],
+        );
+
+        return array_map(static fn(array $row): array => [
+            'announcement' => self::hydrate($row),
+            'total' => (int) $row['total'],
+            'answered' => (int) $row['answered'],
+            'replied' => (int) $row['replied'],
+            'failed' => (int) $row['failed'],
+        ], $rows);
+    }
+
+    /**
      * Late quakes still waiting for an admin's decision. One JMA cancelled needs none: nothing of it is sent.
      */
     public function countHeld(): int
@@ -136,7 +179,7 @@ final class EarthquakeRepository
     }
 
     /**
-     * The quakes and drills still being followed (design 6.2): detected since then, not cancelled by JMA, sent or
+     * The quakes, drills and announcements still being followed (design 6.2): detected since then, not cancelled by JMA, sent or
      * released, and with at least one contact that is not skipped. Newest first.
      *
      * @return list<Earthquake>
@@ -191,6 +234,8 @@ final class EarthquakeRepository
             (string) $row['delivery'],
             (int) $row['late'] === 1,
             Time::parseNullable($row['cancelled_at']),
+            $row['body'] === null ? null : (string) $row['body'],
+            (int) $row['replies_wanted'] === 1,
         );
     }
 }

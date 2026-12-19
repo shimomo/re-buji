@@ -15,6 +15,7 @@
 - 責任者の画面で、返信なし・要確認・無事の人を一覧できます。電話などで確かめた人は、代理で記録できます（[返信と責任者の画面](docs/usage.md#返信と責任者の画面)）
 - 従業員は、Excel で作った CSV でまとめて登録できます（[CSV](docs/usage.md#csv)）
 - 訓練の連絡を送れます。送り方や再送は本番と同じです（[訓練](docs/usage.md#訓練)）
+- 地震のとき以外にも、選んだ従業員にメールで連絡を送れます。返信を求めるか、知らせるだけかを選べます（[連絡](docs/usage.md#連絡)）
 - cron が止まったことは、無料の監視サービスで気づけます。返信を読めない、気象庁の情報に抜けがあるなどの問題は、管理者全員にメールで知らせます（[見張り](docs/install.md#見張り)、[ホーム画面](docs/usage.md#ホーム画面)）
 
 ## 必要なもの
@@ -55,7 +56,7 @@ SSH が使えなければ、[リリース](https://github.com/shimomo/re-buji/re
 | 文書 | 読むとき |
 |---|---|
 | [docs/install.md](docs/install.md) | レンタルサーバーに置くとき（SSH で入れる、FTP で置く、初期設定、cron、見張り） |
-| [docs/usage.md](docs/usage.md) | 使っているとき（ホーム画面、従業員、メール、地震の連絡、返信と責任者の画面、訓練、記録の削除） |
+| [docs/usage.md](docs/usage.md) | 使っているとき（ホーム画面、従業員、メール、地震の連絡、返信と責任者の画面、連絡、訓練、記録の削除） |
 | [docs/upgrade.md](docs/upgrade.md) | 新しい版に上げるとき（バージョンアップ。SSH、FTP） |
 | [docs/docker.md](docs/docker.md) | Docker で動かすとき（手元、VPS） |
 
@@ -66,9 +67,9 @@ composer install
 composer test       # PHPUnit
 composer analyse    # Psalm
 composer lint       # Pint
-bin/build-release.sh 0.4.19   # build/re-buji-0.4.19.zip を作る（版は src/Version.php と同じにし、コミットしてから）
-bin/release.sh check 0.4.19   # main で、リリースできるかを確かめて zip を作る
-bin/release.sh publish 0.4.19 notes.md   # 署名つきのタグと GitHub のリリースを作る
+bin/build-release.sh 0.5.0   # build/re-buji-0.5.0.zip を作る（版は src/Version.php と同じにし、コミットしてから）
+bin/release.sh check 0.5.0   # main で、リリースできるかを確かめて zip を作る
+bin/release.sh publish 0.5.0 notes.md   # 署名つきのタグと GitHub のリリースを作る
 ```
 
 ## 出典と注意

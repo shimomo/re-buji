@@ -441,6 +441,54 @@ final class NotificationSenderTest extends TestCase
         $this->assertCount(0, $world->mailer->sent);
     }
 
+    #[Test]
+    public function neverResendsANotice(): void
+    {
+        $world = self::world();
+        $notice = $world->earthquakes->createAnnouncement('明日は臨時休業します', "{名前} さん\n", false, $world->clock->now());
+        $contact = $world->contact($world->person('山田 花子', '2221300'), 0, quake: $notice);
+
+        $world->sender()->sendFirstContacts();
+        $world->clock->advance('+3 hours');
+        $world->sender()->sendResends();
+
+        $sent = $world->contactNow($contact);
+        $this->assertSame(Notification::SENT, $sent->state);
+        $this->assertNull($sent->nextSendAt);
+        $this->assertCount(1, $world->mailer->sent);
+        $this->assertSame('[連絡 #' . $sent->token . '] 明日は臨時休業します', $world->mailer->sent[0]->subject);
+    }
+
+    #[Test]
+    public function resendsAnAnnouncementThatAsksForReplies(): void
+    {
+        $world = self::world();
+        $asking = $world->earthquakes->createAnnouncement('明日の出社について', "{名前} さん\n", true, $world->clock->now());
+        $contact = $world->contact($world->person('山田 花子', '2221300'), 0, quake: $asking);
+
+        $world->sender()->sendFirstContacts();
+        $this->assertEquals($world->clock->now()->modify('+60 minutes'), $world->contactNow($contact)->nextSendAt);
+
+        $world->clock->advance('+61 minutes');
+        $world->sender()->sendResends();
+
+        $this->assertCount(2, $world->mailer->sent);
+        $this->assertStringContainsString('【再送】明日の出社について', $world->mailer->sent[1]->subject);
+    }
+
+    #[Test]
+    public function sendsQuakesBeforeAnnouncements(): void
+    {
+        $world = self::world();
+        $notice = $world->earthquakes->createAnnouncement('明日は臨時休業します', "{名前} さん\n", false, $world->clock->now());
+        $world->contact($world->person('山田 花子', '2221300'), 0, quake: $notice);
+        $world->contact($world->person('佐藤 一郎', '2221300'));
+
+        $world->sender()->sendFirstContacts();
+
+        $this->assertSame(['person2@example.com', 'person1@example.com'], $world->mailer->recipients());
+    }
+
     private static function world(): QuakeWorld
     {
         return new QuakeWorld('2009-08-10T20:12:00Z');

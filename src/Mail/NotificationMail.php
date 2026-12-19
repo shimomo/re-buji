@@ -7,6 +7,7 @@ namespace ReBuji\Mail;
 use DateTimeZone;
 use JmaXml\Earthquake\SeismicIntensity;
 use Psr\Clock\ClockInterface;
+use ReBuji\Announcements\AnnouncementWording;
 use ReBuji\Quakes\Earthquake;
 use ReBuji\Quakes\MatchedCity;
 use ReBuji\Quakes\Notification;
@@ -15,7 +16,8 @@ use ReBuji\Settings\SmtpSettings;
 
 /**
  * Writes the contact mails (design 5.1) from the admins' wording. The number in the subject, the resend and drill
- * marks, and the line saying a quake arrived late are always added, whatever the wording.
+ * marks, and the line saying a quake arrived late are always added to a quake's mail, whatever the wording. An
+ * announcement's mail gets only the number and, on a resend, the resend mark.
  *
  * @author shimomo
  */
@@ -40,6 +42,20 @@ final class NotificationMail
     public function compose(Earthquake $quake, Notification $notification, string $kind, string $to): OutgoingMail
     {
         $account = $this->account();
+
+        // An announcement carries only what the admin wrote: no quake wording, drill mark or late line.
+        // (A cancel notice never reaches one: cancelFor() runs only for a quake found by its JMA event id, which an announcement lacks.)
+        if ($quake->isAnnouncement()) {
+            $name = $notification->employeeName;
+
+            return self::mail(
+                $account,
+                $to,
+                '[連絡 #' . $notification->token . '] ' . ($kind === self::RESEND ? '【再送】' : '') . AnnouncementWording::fill($quake->title, $name),
+                AnnouncementWording::fill($quake->body ?? '', $name),
+            );
+        }
+
         $prefix = '[安否確認 #' . $notification->token . '] ';
 
         $values = [
