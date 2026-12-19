@@ -115,13 +115,12 @@ final class AnnouncementSendController
             return $this->redirect('/announcements');
         }
 
-        $stored = $this->session->get(self::SHOWN);
+        $shown = self::ids($this->session->get(self::SHOWN));
         $this->session->remove(self::NONCE);
         $this->session->remove(self::SHOWN);
         $draft = AnnouncementDraft::fromInput($input);
         $choice = RecipientChoice::fromInput($input);
         // Only those the confirm page listed and who still match: people added since are left out, people stopped since too
-        $shown = is_array($stored) ? $stored : [];
         $recipients = array_values(array_filter(
             $choice->pick($this->active()),
             static fn(Employee $employee): bool => in_array($employee->id, $shown, true),
@@ -145,6 +144,14 @@ final class AnnouncementSendController
         $this->flash->put('連絡を ' . count($recipients) . ' 人に送ります。cron が順に送ります。');
 
         return $this->redirect('/announcements/' . $id);
+    }
+
+    /**
+     * @return list<int>
+     */
+    private static function ids(mixed $stored): array
+    {
+        return is_array($stored) ? array_values(array_filter($stored, 'is_int')) : [];
     }
 
     /**
