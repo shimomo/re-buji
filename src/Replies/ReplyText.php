@@ -25,6 +25,7 @@ final class ReplyText
         '/^--\s?$/u',
         // Our own subject, quoted without marks.
         '/\[安否確認 #/u',
+        '/\[連絡 #/u',
     ];
 
     /**

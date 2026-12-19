@@ -102,4 +102,10 @@ final class ReplyTextTest extends TestCase
     {
         $this->assertSame("家は無事です。\n\n水道が止まっています。", ReplyText::extract("\n家は無事です。\n\n\n\n水道が止まっています。\n\n> 山田 花子 さん\n"));
     }
+
+    #[Test]
+    public function cutsOurAnnouncementSubjectQuotedWithoutMarks(): void
+    {
+        $this->assertSame('承知しました。', ReplyText::extract("承知しました。\n\n[連絡 #a1b2c3d4] 明日は臨時休業します\n山田 花子 さん\n明日は臨時休業します。\n"));
+    }
 }

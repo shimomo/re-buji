@@ -7,6 +7,7 @@ namespace ReBuji\Mail;
 use DateTimeZone;
 use JmaXml\Earthquake\SeismicIntensity;
 use Psr\Clock\ClockInterface;
+use ReBuji\Announcements\AnnouncementWording;
 use ReBuji\Quakes\Earthquake;
 use ReBuji\Quakes\MatchedCity;
 use ReBuji\Quakes\Notification;
@@ -40,6 +41,19 @@ final class NotificationMail
     public function compose(Earthquake $quake, Notification $notification, string $kind, string $to): OutgoingMail
     {
         $account = $this->account();
+
+        // An announcement carries only what the admin wrote: no quake wording, drill mark or late line.
+        if ($quake->isAnnouncement()) {
+            $name = $notification->employeeName;
+
+            return self::mail(
+                $account,
+                $to,
+                '[連絡 #' . $notification->token . '] ' . ($kind === self::RESEND ? '【再送】' : '') . AnnouncementWording::fill($quake->title, $name),
+                AnnouncementWording::fill($quake->body ?? '', $name),
+            );
+        }
+
         $prefix = '[安否確認 #' . $notification->token . '] ';
 
         $values = [
