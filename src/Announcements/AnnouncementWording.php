@@ -44,7 +44,7 @@ final class AnnouncementWording
             $errors[] = '件名は 1〜' . self::SUBJECT_LENGTH . ' 文字にしてください。';
         }
 
-        if (mb_strlen(trim($body)) < 1 || mb_strlen($body) > self::BODY_LENGTH) {
+        if (mb_strlen(Text::trim($body)) < 1 || mb_strlen($body) > self::BODY_LENGTH) {
             $errors[] = '本文は 1〜' . self::BODY_LENGTH . ' 文字にしてください。';
         }
 

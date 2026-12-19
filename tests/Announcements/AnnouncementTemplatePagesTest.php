@@ -74,6 +74,9 @@ final class AnnouncementTemplatePagesTest extends TestCase
             $this->assertStringContainsString('本文は 1〜4000 文字にしてください。', $taken);
             $this->assertStringContainsString('文面に使えない差し込みがあります：{地震}', $taken);
 
+            $blank = (string) $app->handle(TestApp::request('POST', '/announcements/templates', ['name' => '別の名前', 'subject' => '件名', 'body' => '　　', 'replies' => 'wanted'] + TestApp::csrf($container)))->getBody();
+            $this->assertStringContainsString('本文は 1〜4000 文字にしてください。', $blank);
+
             $long = (string) $app->handle(TestApp::request('POST', '/announcements/templates', ['name' => str_repeat('あ', 51), 'subject' => '件名', 'body' => '本文', 'replies' => 'wanted'] + TestApp::csrf($container)))->getBody();
             $this->assertStringContainsString('名前は 1〜50 文字にしてください。', $long);
             $this->assertCount(1, $templates->all());
