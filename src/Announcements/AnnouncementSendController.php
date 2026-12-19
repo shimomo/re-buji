@@ -115,13 +115,13 @@ final class AnnouncementSendController
             return $this->redirect('/announcements');
         }
 
-        $shown = $this->session->get(self::SHOWN);
+        $stored = $this->session->get(self::SHOWN);
         $this->session->remove(self::NONCE);
         $this->session->remove(self::SHOWN);
         $draft = AnnouncementDraft::fromInput($input);
         $choice = RecipientChoice::fromInput($input);
         // Only those the confirm page listed and who still match: people added since are left out, people stopped since too
-        $shown = is_array($shown) ? $shown : [];
+        $shown = is_array($stored) ? $stored : [];
         $recipients = array_values(array_filter(
             $choice->pick($this->active()),
             static fn(Employee $employee): bool => in_array($employee->id, $shown, true),
