@@ -124,7 +124,8 @@ echo "php：$php（$("$php" -d display_errors=stderr -r 'echo PHP_VERSION;')）�
 
 # --- where the files go --------------------------------------------------------------------------------------------------
 
-# Prints $1 as an absolute path: the parent resolved with cd -P, the last name as written (it need not exist yet).
+# Prints $1 as an absolute path with its symbolic links resolved. When it is not a directory yet, its parent is resolved
+# and the last name stays as written. Fails when the parent is not there either.
 absolute() {
     p=$1
 

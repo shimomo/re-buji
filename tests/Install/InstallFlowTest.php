@@ -12,6 +12,7 @@ use Psr\Http\Message\ResponseInterface;
 use ReBuji\Config\ConfigFile;
 use ReBuji\Database\Database;
 use ReBuji\Paths;
+use ReBuji\Tests\Support\ClosedPort;
 use ReBuji\Tests\Support\FakeHttpClient;
 use ReBuji\Tests\Support\FakeNetworkException;
 use ReBuji\Tests\Support\LoopbackHttpClient;
@@ -409,12 +410,13 @@ final class InstallFlowTest extends TestCase
         [$app, $container, $root] = TestApp::create();
 
         try {
+            $closed = new ClosedPort();
             $this->post($app, $container, '/install/environment');
             $this->post($app, $container, '/install/key', ['install_key' => $this->installKey($app, $root)]);
             $response = $this->post($app, $container, '/install/database', [
                 'driver' => 'mysql',
                 'mysql_host' => '127.0.0.1',
-                'mysql_port' => '1',
+                'mysql_port' => (string) $closed->port(),
                 'mysql_database' => 'rebuji',
                 'mysql_username' => 'rebuji',
                 'mysql_password' => 'secret-password',

@@ -39,6 +39,10 @@ final class CrontabTest extends TestCase
         self::assertNull($crontab->problem());
         self::assertTrue($crontab->add(self::LINE, self::CRON));
         self::assertSame(self::LINE . "\n", $calls[2][1]);
+
+        // Some crontabs start it with a capital, and what it says counts before the status.
+        self::assertNull((new Crontab($this->runner($calls, [1, '', "No crontab for you\n"], [0, '', ''])))->problem());
+        self::assertNull((new Crontab($this->runner($calls, [127, '', "no crontab for you\n"], [0, '', ''])))->problem());
     }
 
     #[Test]
@@ -139,6 +143,18 @@ final class CrontabTest extends TestCase
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('errors in crontab file');
         $crontab->add(self::LINE, self::CRON);
+    }
+
+    #[Test]
+    public function givesTheStatusWhenCrontabSaysNothing(): void
+    {
+        $calls = [];
+
+        self::assertSame('crontab -l が状態 2 で終わりました。', (new Crontab($this->runner($calls, [2, '', " \n"], [0, '', ''])))->problem());
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('crontab - が状態 3 で終わりました。');
+        (new Crontab($this->runner($calls, [0, '', ''], [3, '', "\n"])))->add(self::LINE, self::CRON);
     }
 
     #[Test]

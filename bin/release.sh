@@ -6,8 +6,8 @@
 #   check    makes sure main is clean, pushed and carries VERSION, and that tag vVERSION is new; then builds
 #            build/re-buji-VERSION.zip. Nothing leaves this machine.
 #   publish  does the same checks and build, then makes the signed tag vVERSION, pushes it, and creates the GitHub
-#            release with the zip, bin/install.sh and NOTES_FILE. `gh release create --verify-tag` refuses to make a tag of its own,
-#            so every release tag is a signed, annotated one.
+#            release with the zip, bin/install.sh and NOTES_FILE. `gh release create --verify-tag` refuses to make a
+#            tag of its own, so every release tag is a signed, annotated one.
 
 set -eu
 

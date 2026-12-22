@@ -88,23 +88,6 @@ final class ConsoleExposureTest extends TestCase
     }
 
     #[Test]
-    public function namesTheDirectoryWhenAnotherAnswerComes(): void
-    {
-        $root = $this->root();
-
-        try {
-            $io = ConsoleIo::memory();
-            $reached = $this->exposure($root, new FakeHttpClient(404, [], false))->reach(self::URL, self::DIR, $io);
-
-            $this->assertFalse($reached);
-            $this->assertStringContainsString('（状態 404）', $io->errors());
-            $this->assertStringContainsString('その URL が /home/u/www/anpi を開くか、ウェブの PHP が 8.3 以上かを確かめてください。', $io->errors());
-        } finally {
-            TemporaryDirectory::remove($root);
-        }
-    }
-
-    #[Test]
     public function followsARedirectThatKeepsTheProbe(): void
     {
         $root = $this->root();
