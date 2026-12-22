@@ -8,6 +8,7 @@ use Closure;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use ReBuji\Tests\Support\TemporaryDirectory;
+use RuntimeException;
 
 /**
  * @author shimomo
@@ -95,12 +96,8 @@ final class PhpVersionTest extends TestCase
             mkdir($root . '/src');
             copy(dirname(__DIR__) . '/public/index.php', $root . '/public/index.php');
             file_put_contents($root . '/src/php-version.php', "<?php\n\nreturn static fn(int \$versionId, string \$version, bool \$cron): string => 'PHP 8.3 以上が必要です';\n");
-            // PHP's own web server, on a port it finds free and names in its first line.
-            $server = proc_open([PHP_BINARY, '-S', '127.0.0.1:0', '-t', $root . '/public'], [1 => ['file', '/dev/null', 'w'], 2 => ['pipe', 'w']], $pipes);
-            assert(is_resource($server));
-            $this->assertSame(1, preg_match('#http://127\.0\.0\.1:([1-9][0-9]*)#', (string) fgets($pipes[2]), $address));
-
-            $page = fopen($address[0] . '/', 'r', false, stream_context_create(['http' => ['ignore_errors' => true, 'timeout' => 10]]));
+            [$server, $address] = self::serve($root . '/public');
+            $page = fopen('http://' . $address . '/', 'r', false, stream_context_create(['http' => ['ignore_errors' => true, 'timeout' => 10]]));
             assert(is_resource($page));
             $body = stream_get_contents($page);
             $headers = stream_get_meta_data($page)['wrapper_data'] ?? null;
@@ -118,6 +115,35 @@ final class PhpVersionTest extends TestCase
 
             TemporaryDirectory::remove($root);
         }
+    }
+
+    /**
+     * PHP's own web server on $directory, and its address. Given port 0, PHP 8.3 does not say which port it took, so a
+     * free one is looked up first; when another process takes it in between, another one is tried.
+     *
+     * @return array{resource, string}
+     */
+    private static function serve(string $directory): array
+    {
+        for ($try = 0; $try < 5; $try++) {
+            $free = stream_socket_server('tcp://127.0.0.1:0');
+            assert(is_resource($free));
+            $address = (string) stream_socket_get_name($free, false);
+            fclose($free);
+            $server = proc_open([PHP_BINARY, '-S', $address, '-t', $directory], [1 => ['file', '/dev/null', 'w'], 2 => ['pipe', 'w']], $pipes);
+            assert(is_resource($server));
+            $said = (string) fgets($pipes[2]);
+
+            // It listens before it says so.
+            if (str_contains($said, '(http://' . $address . ') started')) {
+                return [$server, $address];
+            }
+
+            proc_terminate($server);
+            proc_close($server);
+        }
+
+        throw new RuntimeException('PHP\'s web server did not start: ' . $said);
     }
 
     /**
