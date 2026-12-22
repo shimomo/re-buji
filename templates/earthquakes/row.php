@@ -6,8 +6,10 @@
 /** @var string $from where to return to after acting: 'home' or '' (this quake's page) */
 ?>
 <div class="person">
-    <div class="person-name"><?= $this->e($row->name) ?> <span class="person-meta"><?= $this->e($row->department) ?></span></div>
+    <div class="person-name"><?= $this->e($row->name) ?><?php if ($row->department !== ''): ?> <span class="person-meta"><?= $this->e($row->department) ?></span><?php endif ?></div>
+<?php if ($row->places !== ''): ?>
     <div class="person-meta"><?= $this->e($row->places) ?></div>
+<?php endif ?>
     <div class="person-meta"><?= $this->e($detail) ?><?php if ($row->foldedInto !== null): ?> （<?= $this->e($row->foldedInto) ?> の連絡に含めた）<?php endif ?></div>
 <?php foreach ($row->autoReplies as $autoReply): ?>
     <p class="person-body muted">自動応答：「<?= nl2br($this->e($autoReply)) ?>」</p>

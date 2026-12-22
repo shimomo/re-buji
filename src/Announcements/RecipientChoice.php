@@ -68,10 +68,10 @@ final readonly class RecipientChoice
      */
     public static function departmentsOf(array $employees): array
     {
-        $departments = array_values(array_unique(array_filter(
+        $departments = array_unique(array_filter(
             array_map(static fn(Employee $employee): string => $employee->department, $employees),
             static fn(string $department): bool => $department !== '',
-        )));
+        ));
         sort($departments);
 
         return $departments;
@@ -115,6 +115,7 @@ final readonly class RecipientChoice
             }
         }
 
+        // Entries are only ever added at the end; Psalm loses that once one is changed in place.
         return array_values($list);
     }
 

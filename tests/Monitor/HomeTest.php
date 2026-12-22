@@ -54,6 +54,28 @@ final class HomeTest extends TestCase
     }
 
     #[Test]
+    public function followsAnAnnouncementThatAsksForReplies(): void
+    {
+        [$app, $container, $root] = TestApp::installed([ClockInterface::class => new FrozenClock()]);
+
+        try {
+            TestApp::logIn($app, $container);
+            $records = new QuakeRecords($container);
+            $id = $records->announcement('明日の出社について', '2026-11-05T02:12:00Z');
+            $records->contact($id, Notification::SENT);
+
+            $body = (string) $app->handle(TestApp::request('GET', '/'))->getBody();
+
+            $this->assertStringContainsString('連絡：明日の出社について', $body);
+            $this->assertStringContainsString('<span class="tile-n">1</span><span class="tile-label">返信なし</span>', $body);
+            $this->assertStringContainsString('<span class="tile-n">0</span><span class="tile-label">返信あり</span>', $body);
+            $this->assertStringNotContainsString('<span class="tile-label">届かなかった</span>', $body);
+        } finally {
+            TemporaryDirectory::remove($root);
+        }
+    }
+
+    #[Test]
     public function warnsWhenTheFeedHasNotBeenCheckedForFifteenMinutes(): void
     {
         $clock = new FrozenClock();

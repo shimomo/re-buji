@@ -8,6 +8,8 @@
 }
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;scrollbar-gutter:stable}
+/* Below 768px the page fills the window: no gutter, or the fixed tabs would stop short of the right edge */
+@media (max-width:767px){html:has(>body.has-nav){scrollbar-gutter:auto}}
 body{margin:0 auto;max-width:760px;padding:16px;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;font-size:16px;line-height:1.7}
 a{color:var(--accent)}
 h1{font-size:20px;font-weight:700;margin:0 0 1rem}

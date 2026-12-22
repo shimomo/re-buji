@@ -83,8 +83,9 @@ final class HomeController
             'quake' => $quake,
             'heading' => QuakeHeading::heading($quake),
             'basis' => QuakeHeading::basis($quake),
-            'board' => $quake->isAnnouncement() && !$quake->repliesWanted ? null : $this->board->build($quake),
-            'notice' => $quake->isAnnouncement() && !$quake->repliesWanted ? $this->board->notice($quake) : null,
+            ...($quake->onlyInforms()
+                ? ['board' => null, 'notice' => $this->board->notice($quake)]
+                : ['board' => $this->board->build($quake), 'notice' => null]),
         ], $this->earthquakes->active($now->modify('-72 hours')));
         $response = $this->responses->createResponse(200);
         $response->getBody()->write($this->templates->render('home', [

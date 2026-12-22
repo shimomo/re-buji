@@ -67,16 +67,17 @@ final class AnnouncementsController
     public function show(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
     {
         $announcement = $this->found($request, $args);
+        $onlyInforms = $announcement->onlyInforms();
 
         return $this->respond($this->templates->render('announcements/show', [
             'title' => $announcement->title,
             'admin' => $request->getAttribute('admin'),
             'announcement' => $announcement,
             'heading' => QuakeHeading::heading($announcement),
-            'board' => $announcement->repliesWanted ? $this->board->build($announcement) : null,
-            'notice' => $announcement->repliesWanted ? null : $this->board->notice($announcement),
+            'board' => $onlyInforms ? null : $this->board->build($announcement),
+            'notice' => $onlyInforms ? $this->board->notice($announcement) : null,
             // Only the people with no reply can have written from somewhere unmatched; one that only informs has none.
-            'unmatchedMails' => $announcement->repliesWanted ? $this->replies->countUnmatchedForQuake($announcement->id) : 0,
+            'unmatchedMails' => $onlyInforms ? 0 : $this->replies->countUnmatchedForQuake($announcement->id),
         ]));
     }
 

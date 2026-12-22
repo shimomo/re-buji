@@ -93,10 +93,28 @@ final class AnnouncementPagesTest extends TestCase
             $id = $records->announcement('明日の出社について', '2026-11-05T03:00:00Z');
             $answered = $records->contact($id, Notification::SENT);
             $records->notifications->recordAnswer($answered, Notification::NEEDS_CHECK, 'mail', null, null, new DateTimeImmutable('2026-11-05T12:45:00Z'));
+            // No mail came from this one: nothing is said of its words.
+            $records->notifications->recordAnswer($records->contact($id, Notification::SENT), Notification::SAFE, 'proxy', '管理 花子', null, new DateTimeImmutable('2026-11-05T12:50:00Z'));
 
             $page = (string) $app->handle(TestApp::request('GET', '/announcements/' . $id))->getBody();
 
             $this->assertStringContainsString('21:45 返信（本文なし）', $page);
+            $this->assertStringContainsString('21:50 返信<', $page);
+
+            // Still said once an admin's note stands below it, or the note would read as what they wrote.
+            $notice = $records->announcement('明日は臨時休業します', '2026-11-05T03:00:00Z', false);
+            $told = $records->contact($notice, Notification::SENT);
+            $at = new DateTimeImmutable('2026-11-05T03:20:00Z');
+            $replies = $container->get(ReplyRepository::class);
+            assert($replies instanceof ReplyRepository);
+            $replies->record($told, IncomingMail::REPLY, 'thread', 'person1@example.com', 'Re: 明日は臨時休業します', '', null, $at);
+            $records->notifications->recordAnswer($told, Notification::NEEDS_CHECK, 'mail', null, null, $at);
+            $records->notifications->recordAnswer($told, Notification::SAFE, 'proxy', '管理 花子', '電話で伝えた', $at);
+
+            $page = (string) $app->handle(TestApp::request('GET', '/announcements/' . $notice))->getBody();
+
+            $this->assertStringContainsString('12:20 返信（本文なし）', $page);
+            $this->assertStringContainsString('「電話で伝えた」', $page);
         } finally {
             TemporaryDirectory::remove($root);
         }
@@ -150,6 +168,108 @@ final class AnnouncementPagesTest extends TestCase
     }
 
     #[Test]
+    public function keepsAReplyToANoticeInSightAfterAnAdminsRecord(): void
+    {
+        [$app, $container, $root] = TestApp::installed([ClockInterface::class => new FrozenClock()]);
+
+        try {
+            TestApp::logIn($app, $container);
+            $records = new QuakeRecords($container);
+            $replies = $container->get(ReplyRepository::class);
+            assert($replies instanceof ReplyRepository);
+            $at = new DateTimeImmutable('2026-11-05T03:20:00Z');
+            $id = $records->announcement('明日は臨時休業します', '2026-11-05T03:00:00Z', false);
+            $contact = $records->contact($id, Notification::SENT);
+            $replies->record($contact, IncomingMail::REPLY, 'number', 'person1@example.com', 'Re: 明日は臨時休業します', '明後日はどうなりますか。', null, $at);
+            $records->notifications->recordAnswer($contact, Notification::NEEDS_CHECK, 'mail', null, null, $at);
+
+            $app->handle(TestApp::request('POST', '/contacts/' . $contact . '/proxy', ['answer' => 'safe', 'note' => '電話で答えた'] + TestApp::csrf($container)));
+
+            $page = (string) $app->handle(TestApp::request('GET', '/announcements/' . $id))->getBody();
+            $this->assertStringContainsString('送信済み（1 人）', $page);
+            $this->assertStringContainsString('返信（1 人）', $page);
+            $replied = substr($page, (int) strpos($page, '返信（1 人）'));
+            $this->assertStringContainsString('「明後日はどうなりますか。」', $replied);
+            $this->assertStringContainsString('「電話で答えた」', $replied);
+            $this->assertStringContainsString('安否 太郎 さんが代理で記録', $replied);
+            $this->assertStringContainsString('<td data-label="返信あり">1</td>', (string) $app->handle(TestApp::request('GET', '/announcements'))->getBody());
+        } finally {
+            TemporaryDirectory::remove($root);
+        }
+    }
+
+    #[Test]
+    public function leavesOutWhatIsNotKnownOfAPerson(): void
+    {
+        [$app, $container, $root] = TestApp::installed([ClockInterface::class => new FrozenClock()]);
+
+        try {
+            TestApp::logIn($app, $container);
+            $records = new QuakeRecords($container);
+            $id = $records->announcement('明日の出社について', '2026-11-05T03:00:00Z');
+            $records->contact($id, Notification::SENT);
+
+            $page = (string) $app->handle(TestApp::request('GET', '/announcements/' . $id))->getBody();
+
+            // No department, and an announcement names no place.
+            $this->assertStringContainsString('<div class="person-name">従業員 1</div>', $page);
+            $this->assertDoesNotMatchRegularExpression('#<(span|div) class="person-meta">\s*</#', $page);
+        } finally {
+            TemporaryDirectory::remove($root);
+        }
+    }
+
+    #[Test]
+    public function saysANoticeIsNotSentOnceRecorded(): void
+    {
+        [$app, $container, $root] = TestApp::installed([ClockInterface::class => new FrozenClock()]);
+
+        try {
+            TestApp::logIn($app, $container);
+            $records = new QuakeRecords($container);
+            $id = $records->announcement('明日は臨時休業します', '2026-11-05T03:00:00Z', false);
+            $records->notifications->recordAnswer($records->contact($id), Notification::SAFE, 'proxy', '管理 花子', null, new DateTimeImmutable('2026-11-05T03:20:00Z'));
+
+            $page = (string) $app->handle(TestApp::request('GET', '/announcements/' . $id))->getBody();
+
+            $this->assertStringContainsString('電話などで伝えた（1 人）', $page);
+            $this->assertStringContainsString('送っていません（代理で記録したため）', $page);
+            $this->assertStringContainsString('送信待ち（0 人）', $page);
+        } finally {
+            TemporaryDirectory::remove($root);
+        }
+    }
+
+    #[Test]
+    public function pointsToUnmatchedMailWhileSomeoneHasNotReplied(): void
+    {
+        [$app, $container, $root] = TestApp::installed([ClockInterface::class => new FrozenClock()]);
+
+        try {
+            TestApp::logIn($app, $container);
+            $records = new QuakeRecords($container);
+            $replies = $container->get(ReplyRepository::class);
+            assert($replies instanceof ReplyRepository);
+            $asking = $records->announcement('明日の出社について', '2026-11-05T03:00:00Z');
+            $contact = $records->contact($asking, Notification::SENT);
+            $informing = $records->announcement('明日は臨時休業します', '2026-11-05T03:00:00Z', false);
+            $records->contact($informing, Notification::SENT);
+            $at = new DateTimeImmutable('2026-11-05T03:20:00Z');
+            $replies->record(null, IncomingMail::REPLY, null, 'stranger@example.net', '件名', '本文', null, $at);
+            $warning = 'この連絡を送った後に、照合できなかったメールが 1 通届いています。返信なしの人からのメールかもしれません。';
+
+            $this->assertStringContainsString($warning, (string) $app->handle(TestApp::request('GET', '/announcements/' . $asking))->getBody());
+            // Nobody was asked to reply to this one, so nobody is missing.
+            $this->assertStringNotContainsString('照合できなかったメールが', (string) $app->handle(TestApp::request('GET', '/announcements/' . $informing))->getBody());
+
+            $records->notifications->recordAnswer($contact, Notification::NEEDS_CHECK, 'mail', null, null, $at);
+            $this->assertStringNotContainsString('照合できなかったメールが', (string) $app->handle(TestApp::request('GET', '/announcements/' . $asking))->getBody());
+        } finally {
+            TemporaryDirectory::remove($root);
+        }
+    }
+
+    #[Test]
     public function deletesAnAnnouncement(): void
     {
         [$app, $container, $root] = TestApp::installed([ClockInterface::class => new FrozenClock()]);
@@ -164,6 +284,12 @@ final class AnnouncementPagesTest extends TestCase
 
             $this->assertSame('/announcements', $response->getHeaderLine('Location'));
             $this->assertNull($records->earthquakes->find($id));
+            $this->assertStringContainsString('連絡の記録を消しました。', (string) $app->handle(TestApp::request('GET', '/announcements'))->getBody());
+
+            // A quake is not deleted from here: its page hands its answers over first.
+            $quake = $records->quake('20261105121200', '宮城県沖・最大震度6弱', '2026-11-05T03:12:00Z');
+            $this->assertSame(404, $app->handle(TestApp::request('POST', '/announcements/' . $quake . '/delete', TestApp::csrf($container)))->getStatusCode());
+            $this->assertNotNull($records->earthquakes->find($quake));
         } finally {
             TemporaryDirectory::remove($root);
         }
@@ -182,6 +308,7 @@ final class AnnouncementPagesTest extends TestCase
             $records->notifications->markFailed($contact);
 
             $form = (string) $app->handle(TestApp::request('GET', '/contacts/' . $contact . '/proxy'))->getBody();
+            $this->assertStringContainsString('電話などで知らせを伝えたときに記録します。', $form);
             $this->assertStringContainsString('伝えたことを記録する', $form);
             $this->assertStringContainsString('今の記録：まだ伝えた記録がありません', $form);
             $this->assertStringContainsString('連絡の画面に戻る', $form);
@@ -215,7 +342,12 @@ final class AnnouncementPagesTest extends TestCase
             $form = (string) $app->handle(TestApp::request('GET', '/contacts/' . $contact . '/proxy'))->getBody();
 
             $this->assertStringContainsString('返信ありとして記録する', $form);
+            $this->assertStringContainsString('電話などで返事を聞いたときに、本人の代わりに「返信あり」として記録します。', $form);
             $this->assertStringContainsString('今の記録：まだ返信がありません', $form);
+            $this->assertStringContainsString('<a class="pc-link" href="/announcements" aria-current="page">連絡</a>', $form);
+
+            $app->handle(TestApp::request('POST', '/contacts/' . $contact . '/proxy', ['answer' => 'safe', 'note' => ''] + TestApp::csrf($container)));
+            $this->assertStringContainsString('今の記録：返信あり（安否 太郎 さんが代理で記録）', (string) $app->handle(TestApp::request('GET', '/contacts/' . $contact . '/proxy'))->getBody());
         } finally {
             TemporaryDirectory::remove($root);
         }
