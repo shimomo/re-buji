@@ -17,6 +17,7 @@ final readonly class BoardRow
      * @param string|null $foldedInto the quake whose contact this person's answer comes from, when folded
      * @param list<string> $autoReplies what their auto-replies said, oldest first (an away notice can tell where they are)
      * @param bool $wroteBack whether a mail from them is a reply, whatever an admin recorded since
+     * @param bool $wroteNothing whether they wrote back, but without a word
      */
     public function __construct(
         public int $contactId,
@@ -30,6 +31,7 @@ final readonly class BoardRow
         public ?string $foldedInto,
         public array $autoReplies = [],
         public bool $wroteBack = false,
+        public bool $wroteNothing = false,
     ) {
         //
     }

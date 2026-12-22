@@ -77,9 +77,9 @@ final class QuakeBoard
 
     /**
      * What the result page shows of an announcement that only informs (manual-contact design 5.5 and 7.3): whether it
-     * went out, not whether it was answered. Failed, conveyed (an admin recorded passing it on, by phone for example),
-     * pending and sent do not overlap; replied counts those who wrote back by mail, sent or not, also when an admin
-     * recorded something for them since.
+     * went out, not whether it was answered. Failed, conveyed (it did not go out, but an admin recorded passing it on,
+     * by phone for example, or the person wrote back all the same), pending and sent do not overlap; replied counts
+     * those who wrote back by mail, sent or not, also when an admin recorded something for them since.
      *
      * @return array{failed: list<BoardRow>, conveyed: list<BoardRow>, pending: list<BoardRow>, sent: list<BoardRow>, replied: list<BoardRow>, total: int}
      */
@@ -90,7 +90,7 @@ final class QuakeBoard
         foreach ($this->rows($announcement, self::noticeReason(...)) as [, $answering, $row]) {
             $board['total']++;
 
-            if ($answering->answerSource === 'proxy' && $answering->state !== Notification::SENT) {
+            if ($answering->answer !== null && $answering->state !== Notification::SENT) {
                 $board['conveyed'][] = $row;
             } elseif ($answering->state === Notification::FAILED) {
                 $board['failed'][] = $row;
@@ -138,7 +138,8 @@ final class QuakeBoard
             $nextSlot = $answering->state === Notification::PENDING ? $this->nextSlot($answering, $now, $front, $slots, $addresses) : null;
             [$text, $group] = $reason($answering, $now, $nextSlot);
             $received = $replies[$answering->id] ?? [];
-            [$bodies, $autoReplies] = self::bodies($answering, $received);
+            [$words, $autoReplies] = self::words($received);
+            $wroteBack = $answering->answerSource === 'mail' || in_array(IncomingMail::REPLY, array_column($received, 'kind'), true);
             $rows[] = [$contact, $answering, new BoardRow(
                 $answering->id,
                 $contact->employeeName,
@@ -146,12 +147,13 @@ final class QuakeBoard
                 self::places($contact->cities),
                 $text,
                 $answering->repliedAt === null ? null : self::time($answering->repliedAt),
-                $bodies,
+                $answering->proxyNote === null || $answering->proxyNote === '' ? $words : [...$words, $answering->proxyNote],
                 // Once the person's own reply decides, the admin's earlier record is no longer what stands.
                 $answering->answerSource === 'proxy' && $answering->answeredBy !== null ? $answering->answeredBy . ' さんが代理で記録' : null,
                 $foldedInto,
                 $autoReplies,
-                $answering->answerSource === 'mail' || in_array(IncomingMail::REPLY, array_column($received, 'kind'), true),
+                $wroteBack,
+                $wroteBack && $words === [],
             ), $group];
         }
 
@@ -266,21 +268,21 @@ final class QuakeBoard
     }
 
     /**
-     * What the person wrote (and an admin's note), and what their auto-replies said (up to AUTO_REPLY_CHARS each, since
-     * they often carry a long signature), both oldest first, from one look at their replies.
+     * What the person wrote, and what their auto-replies said (up to AUTO_REPLY_CHARS each, since they often carry a
+     * long signature), both oldest first, from one look at their replies.
      *
      * @param list<array{kind: string, body: string, receivedAt: DateTimeImmutable}> $replies the contact's, oldest first
      *
      * @return array{list<string>, list<string>}
      */
-    private static function bodies(Notification $contact, array $replies): array
+    private static function words(array $replies): array
     {
-        $bodies = [];
+        $words = [];
         $autoReplies = [];
 
         foreach ($replies as $reply) {
             if ($reply['kind'] === IncomingMail::REPLY && $reply['body'] !== '') {
-                $bodies[] = $reply['body'];
+                $words[] = $reply['body'];
             } elseif ($reply['kind'] === IncomingMail::AUTO_REPLY && trim($reply['body']) !== '') {
                 $text = trim($reply['body']);
                 // A mark when cut, so the closing 」 does not suggest the whole notice.
@@ -288,12 +290,8 @@ final class QuakeBoard
             }
         }
 
-        if ($contact->proxyNote !== null && $contact->proxyNote !== '') {
-            $bodies[] = $contact->proxyNote;
-        }
-
         // A responder answers each resend with the same words; once is enough.
-        return [$bodies, array_values(array_unique($autoReplies))];
+        return [$words, array_values(array_unique($autoReplies))];
     }
 
     /**

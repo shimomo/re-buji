@@ -374,7 +374,7 @@ final class QuakeBoardTest extends TestCase
         $at = new DateTimeImmutable('2009-08-10T20:20:00Z');
         $contacts = [];
 
-        foreach (['不達', '伝達', '待ち', '停止', '送信', '応答', '返信', '返信後に伝達'] as $name) {
+        foreach (['不達', '伝達', '伝達後に返信', '待ち', '停止', '送信', '応答', '返信', '返信後に伝達'] as $name) {
             $contacts[$name] = $world->contact($world->person($name, '2221300'), 0, quake: $id);
         }
 
@@ -384,6 +384,7 @@ final class QuakeBoardTest extends TestCase
 
         $world->notifications->markFailed($contacts['不達']);
         $world->notifications->markFailed($contacts['伝達']);
+        $world->notifications->markFailed($contacts['伝達後に返信']);
         $world->notifications->markSkipped($contacts['停止']);
 
         foreach (['返信', '返信後に伝達'] as $name) {
@@ -395,22 +396,30 @@ final class QuakeBoardTest extends TestCase
         $world->replies->record($contacts['応答'], 'auto_reply', 'thread', 'someone@example.com', '不在', '出張中です。', null, $at);
         $world->notifications->recordAutoReply($contacts['応答'], $at);
 
-        foreach (['伝達', '応答', '返信後に伝達'] as $name) {
+        foreach (['伝達', '伝達後に返信', '応答', '返信後に伝達'] as $name) {
             $world->notifications->recordAnswer($contacts[$name], Notification::SAFE, 'proxy', '管理 花子', '電話で伝えた', $at);
         }
+
+        // Told by phone and sent the mail on, they write back: their answer is what stands from here on.
+        $world->replies->record($contacts['伝達後に返信'], 'reply', 'thread', 'someone@example.com', 'Re:', '了解です。', null, $at);
+        $world->notifications->recordAnswer($contacts['伝達後に返信'], Notification::NEEDS_CHECK, 'mail', null, null, $at);
 
         $announcement = $world->earthquakes->find($id);
         $this->assertNotNull($announcement);
         $notice = $world->board()->notice($announcement);
 
         $this->assertSame(['不達'], self::names($notice['failed']));
-        $this->assertSame(['伝達'], self::names($notice['conveyed']));
+        // Not back under those it did not reach, who still have to be told.
+        $this->assertSame(['伝達', '伝達後に返信'], self::names($notice['conveyed']));
         $this->assertSame(['待ち'], self::names($notice['pending']));
         $this->assertSame(['送信', '応答', '返信', '返信後に伝達'], self::names($notice['sent']));
         // What they wrote stays under the replies when an admin records passing the notice on afterwards.
-        $this->assertSame(['返信', '返信後に伝達'], self::names($notice['replied']));
-        $this->assertSame(['承知しました。', '電話で伝えた'], $notice['replied'][1]->bodies);
-        $this->assertSame(7, $notice['total']);
+        $this->assertSame(['伝達後に返信', '返信', '返信後に伝達'], self::names($notice['replied']));
+        $this->assertSame(['承知しました。', '電話で伝えた'], $notice['replied'][2]->bodies);
+        $this->assertSame(8, $notice['total']);
+        // As the list of announcements counts them.
+        $summary = $world->earthquakes->announcementSummaries()[0];
+        $this->assertSame([8, 3, 1], [$summary['total'], $summary['replied'], $summary['failed']]);
     }
 
     /**

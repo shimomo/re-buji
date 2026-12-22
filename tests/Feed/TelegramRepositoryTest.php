@@ -69,6 +69,28 @@ final class TelegramRepositoryTest extends TestCase
     }
 
     #[Test]
+    #[DataProvider('drivers')]
+    public function takesTheLastReportedAndOfThoseTheLastStored(string $driver): void
+    {
+        $db = $this->migrated($driver);
+        $telegrams = new TelegramRepository($db);
+        $at = new DateTimeImmutable('2009-08-10T20:12:00Z');
+        // The feed may bring an older report later: 05:11 is stored before 05:09.
+        JmaSamples::store($telegrams, $at, '32-35_07_05_100915_VXSE51.xml', '32-35_07_01_100915_VXSE51.xml');
+
+        $this->assertEquals(new DateTimeImmutable('2009-08-11T05:11:00+09:00'), $telegrams->latestOf('20090811050711', $at)['reportedAt'] ?? null);
+
+        // Another one of 05:11, stored last.
+        $xml = $db->fetchValue('SELECT xml FROM telegrams ORDER BY reported_at DESC LIMIT 1');
+        $db->execute(
+            'INSERT INTO telegrams (url, event_id, status, title, info_type, reported_at, received_at, processed_at, xml) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?)',
+            ['https://example.com/later.xml', '20090811050711', '通常', '震源・震度に関する情報', '発表', '2009-08-10T20:11:00Z', Time::format($at), $xml],
+        );
+
+        $this->assertSame('震源・震度に関する情報', $telegrams->latestOf('20090811050711', $at)['title'] ?? null);
+    }
+
+    #[Test]
     public function findsNoneWhenNoTelegramCanBeRead(): void
     {
         $world = new QuakeWorld('2009-08-10T20:12:00Z');

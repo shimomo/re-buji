@@ -93,10 +93,28 @@ final class AnnouncementPagesTest extends TestCase
             $id = $records->announcement('明日の出社について', '2026-11-05T03:00:00Z');
             $answered = $records->contact($id, Notification::SENT);
             $records->notifications->recordAnswer($answered, Notification::NEEDS_CHECK, 'mail', null, null, new DateTimeImmutable('2026-11-05T12:45:00Z'));
+            // No mail came from this one: nothing is said of its words.
+            $records->notifications->recordAnswer($records->contact($id, Notification::SENT), Notification::SAFE, 'proxy', '管理 花子', null, new DateTimeImmutable('2026-11-05T12:50:00Z'));
 
             $page = (string) $app->handle(TestApp::request('GET', '/announcements/' . $id))->getBody();
 
             $this->assertStringContainsString('21:45 返信（本文なし）', $page);
+            $this->assertStringContainsString('21:50 返信<', $page);
+
+            // Still said once an admin's note stands below it, or the note would read as what they wrote.
+            $notice = $records->announcement('明日は臨時休業します', '2026-11-05T03:00:00Z', false);
+            $told = $records->contact($notice, Notification::SENT);
+            $at = new DateTimeImmutable('2026-11-05T03:20:00Z');
+            $replies = $container->get(ReplyRepository::class);
+            assert($replies instanceof ReplyRepository);
+            $replies->record($told, IncomingMail::REPLY, 'thread', 'person1@example.com', 'Re: 明日は臨時休業します', '', null, $at);
+            $records->notifications->recordAnswer($told, Notification::NEEDS_CHECK, 'mail', null, null, $at);
+            $records->notifications->recordAnswer($told, Notification::SAFE, 'proxy', '管理 花子', '電話で伝えた', $at);
+
+            $page = (string) $app->handle(TestApp::request('GET', '/announcements/' . $notice))->getBody();
+
+            $this->assertStringContainsString('12:20 返信（本文なし）', $page);
+            $this->assertStringContainsString('「電話で伝えた」', $page);
         } finally {
             TemporaryDirectory::remove($root);
         }
