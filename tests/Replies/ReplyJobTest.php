@@ -12,7 +12,6 @@ use ReBuji\Mail\Imap\MailboxUnavailable;
 use ReBuji\Quakes\Notification;
 use ReBuji\Tests\Support\MailFixtures;
 use ReBuji\Tests\Support\QuakeWorld;
-use ReBuji\Tests\Support\SteppingClock;
 
 /**
  * Yamada Hanako (person1@example.com) has been sent a contact; replies arrive in the mailbox.
@@ -292,7 +291,27 @@ final class ReplyJobTest extends TestCase
         $world->replyJob()->run($world->clock->now());
 
         $this->assertCount(1, $world->replies->forNotification($contact));
+        // Nor listed as a mail that cannot be read, as a failure to record it again would be.
+        $this->assertSame(0, $world->replies->countUnmatched());
         $this->assertContains($second, $world->mailbox->seen);
+    }
+
+    #[Test]
+    public function recordsAMailLeftUnseenByTheLastRunOnce(): void
+    {
+        [$world, $contact] = self::sent();
+        $uid = $world->mailbox->add(MailFixtures::reply('person1@example.com', '足を怪我しました', $world->messageIdSentTo('person1@example.com'), messageId: 'r1@phone.example'));
+        $world->replyJob()->run($world->clock->now());
+        // As when the run stopped between recording the mail and marking it seen.
+        $world->mailbox->markAllUnseen();
+        $world->clock->advance('+2 minutes');
+
+        $world->replyJob()->run($world->clock->now());
+
+        $this->assertCount(1, $world->replies->forNotification($contact));
+        // Nor listed as a mail that cannot be read, as a failure to record it again would be.
+        $this->assertSame(0, $world->replies->countUnmatched());
+        $this->assertSame([$uid], $world->mailbox->seen);
     }
 
     #[Test]
@@ -397,7 +416,11 @@ final class ReplyJobTest extends TestCase
             $world->mailbox->add(MailFixtures::reply('stranger' . $i . '@example.net', '無事です', null, '無事です'));
         }
 
-        $world->replyJob(new SteppingClock(new DateTimeImmutable('2009-08-10T20:12:00Z'), 30))->run($world->clock->now());
+        // Two mails take the run past its 60 seconds.
+        $world->mailbox->whileMarking = static function () use ($world): void {
+            $world->clock->advance('+31 seconds');
+        };
+        $world->replyJob()->run($world->clock->now());
 
         $this->assertSame([1, 2], $world->mailbox->seen);
     }
@@ -420,7 +443,7 @@ final class ReplyJobTest extends TestCase
         $world->messages->record(null, 'test', 'admin@example.co.jp', 'check-1@rebuji.example', true, '', $world->clock->now()->modify('-59 minutes'));
         $world->mailbox->add(MailFixtures::reply('admin@example.co.jp', '', 'check-1@rebuji.example', 'Re: [Re:無事 #a1b2c3d4] テスト'));
 
-        $world->replyJob(null, self::docker())->run($world->clock->now());
+        $world->replyJob(self::docker())->run($world->clock->now());
 
         $this->assertSame([], $world->mailbox->seen);
         $this->assertSame(0, $world->replies->countUnmatched());
@@ -433,7 +456,7 @@ final class ReplyJobTest extends TestCase
         $world->messages->record(null, 'test', 'admin@example.co.jp', 'check-1@rebuji.example', true, '', $world->clock->now()->modify('-61 minutes'));
         $uid = $world->mailbox->add(MailFixtures::reply('admin@example.co.jp', '', 'check-1@rebuji.example', 'Re: [Re:無事 #a1b2c3d4] テスト'));
 
-        $world->replyJob(null, self::docker())->run($world->clock->now());
+        $world->replyJob(self::docker())->run($world->clock->now());
 
         $this->assertSame([$uid], $world->mailbox->seen);
         $this->assertSame(0, $world->replies->countUnmatched());
@@ -448,7 +471,7 @@ final class ReplyJobTest extends TestCase
         $world->state->set('check.test_number', 'c0ffee00');
         $world->mailbox->add(MailFixtures::reply('admin@example.co.jp', '', null, self::CHECK_REPLY_SUBJECT));
 
-        $world->replyJob(null, self::docker())->run($world->clock->now());
+        $world->replyJob(self::docker())->run($world->clock->now());
 
         $this->assertSame([], $world->mailbox->seen);
         $this->assertSame(0, $world->replies->countUnmatched());
@@ -462,7 +485,7 @@ final class ReplyJobTest extends TestCase
         $world->state->set('check.test_number', 'c0ffee00');
         $uid = $world->mailbox->add(MailFixtures::reply('admin@example.co.jp', '', null, self::CHECK_REPLY_SUBJECT));
 
-        $world->replyJob(null, self::docker())->run($world->clock->now());
+        $world->replyJob(self::docker())->run($world->clock->now());
 
         $this->assertSame([$uid], $world->mailbox->seen);
         $this->assertSame(0, $world->replies->countUnmatched());
@@ -490,7 +513,7 @@ final class ReplyJobTest extends TestCase
         $world->messages->record(null, 'test', 'admin@example.co.jp', 'check-1@rebuji.example', true, '', $world->clock->now()->modify('-1 minute'));
         $uid = $world->mailbox->add(MailFixtures::reply('admin@example.co.jp', '', null, 'Re: [安否確認 #c0ffee00] 地震がありました'));
 
-        $world->replyJob(null, self::docker())->run($world->clock->now());
+        $world->replyJob(self::docker())->run($world->clock->now());
 
         $this->assertSame([$uid], $world->mailbox->seen);
         $this->assertSame(1, $world->replies->countUnmatched());
@@ -505,7 +528,7 @@ final class ReplyJobTest extends TestCase
         $world->state->set('check.test_number', 'c0ffee00');
         $world->mailbox->add(MailFixtures::reply('admin@example.co.jp', '', 'rewritten-1@relay.example', self::CHECK_REPLY_SUBJECT));
 
-        $world->replyJob(null, self::docker())->run($world->clock->now());
+        $world->replyJob(self::docker())->run($world->clock->now());
 
         $this->assertSame([], $world->mailbox->seen);
         $this->assertSame(0, $world->replies->countUnmatched());
@@ -520,7 +543,7 @@ final class ReplyJobTest extends TestCase
         $world->state->set('check.test_number', $world->contactNow($contact)->token);
         $uid = $world->mailbox->add(MailFixtures::reply('person1@example.com', '', $world->messageIdSentTo('person1@example.com'), 'Re: ' . $world->mailer->sent[0]->subject));
 
-        $world->replyJob(null, self::docker())->run($world->clock->now());
+        $world->replyJob(self::docker())->run($world->clock->now());
 
         $this->assertSame(Notification::SAFE, $world->contactNow($contact)->answer);
         $this->assertSame([$uid], $world->mailbox->seen);
@@ -534,7 +557,7 @@ final class ReplyJobTest extends TestCase
         $reply = $world->mailbox->add(MailFixtures::reply('person1@example.com', '', $world->messageIdSentTo('person1@example.com'), 'Re: ' . $world->mailer->sent[0]->subject));
         $stranger = $world->mailbox->add(MailFixtures::reply('stranger@example.net', "無事です。\n", null, '無事です'));
 
-        $world->replyJob(null, self::docker())->run($world->clock->now());
+        $world->replyJob(self::docker())->run($world->clock->now());
 
         $this->assertSame(Notification::SAFE, $world->contactNow($contact)->answer);
         $this->assertSame([$reply, $stranger], $world->mailbox->seen);

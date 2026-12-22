@@ -13,7 +13,7 @@ trap 'rm -rf "$tmp"' EXIT
 trap 'exit 1' HUP INT TERM
 
 npm install --prefix "$tmp" --no-save --no-audit --no-fund --silent @resvg/resvg-js@2.6.2
-# Node looks for a module from the script's own folder upwards before NODE_PATH, so a node_modules above this
-# repository would win over the pinned version. Run from the temporary directory, where only the pinned one is.
+# Node looks for a module from the script's own folder upwards before NODE_PATH, so a node_modules in this repository or
+# above it would win over the pinned version. Run from the temporary directory, where only the pinned one is.
 cp "$root/build-files/icons.cjs" "$tmp/icons.cjs"
 node "$tmp/icons.cjs" "$root"

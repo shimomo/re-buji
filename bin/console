@@ -35,4 +35,5 @@ $console = new ReBuji\Console\Console(
     ReBuji\Container::build($paths, ['smtp.timeout' => ReBuji\Mail\SmtpMailSender::CRON_TIMEOUT_SECONDS]),
 );
 
+/** @var list<string> $argv */
 exit($console->run(array_slice($argv, 1), ReBuji\Console\ConsoleIo::process()));

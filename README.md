@@ -20,7 +20,7 @@
 
 ## 必要なもの
 
-- PHP 8.3 以上（PDO と、pdo_sqlite か pdo_mysql）
+- PHP 8.3 以上（mbstring、PDO と、pdo_sqlite か pdo_mysql）
 - cron（5 分ごと以上。SSH が無くても、管理画面で PHP ファイルを指定できれば足ります）
 - MySQL は無くても動きます（SQLite を使います）
 - HTTPS（レンタルサーバーの無料 SSL で足ります）
@@ -67,9 +67,9 @@ composer install
 composer test       # PHPUnit
 composer analyse    # Psalm
 composer lint       # Pint
-bin/build-release.sh 0.5.2   # build/re-buji-0.5.2.zip を作る（版は src/Version.php と同じにし、コミットしてから）
-bin/release.sh check 0.5.2   # main で、リリースできるかを確かめて zip を作る
-bin/release.sh publish 0.5.2 notes.md   # 署名つきのタグと GitHub のリリースを作る
+bin/build-release.sh 0.5.3   # build/re-buji-0.5.3.zip を作る（版は src/Version.php と同じにし、コミットしてから）
+bin/release.sh check 0.5.3   # main で、リリースできるかを確かめて zip を作る
+bin/release.sh publish 0.5.3 notes.md   # 署名つきのタグと GitHub のリリースを作る
 ```
 
 ## 出典と注意

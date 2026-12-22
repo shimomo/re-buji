@@ -21,6 +21,8 @@ final class TextTest extends TestCase
         $this->assertSame('', Text::trim('　　'));
         $this->assertSame('', Text::trim(" \t\n"));
         $this->assertSame('山田', Text::trim('山田'));
+        // NUL too, as trim() does.
+        $this->assertSame('山田', Text::trim("\0 山田\0"));
     }
 
     #[Test]

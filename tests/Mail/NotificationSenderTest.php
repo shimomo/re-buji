@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace ReBuji\Tests\Mail;
 
-use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use ReBuji\Auth\AdminRepository;
@@ -13,7 +12,6 @@ use ReBuji\Employees\EmployeeInput;
 use ReBuji\Mail\OutgoingMail;
 use ReBuji\Quakes\Notification;
 use ReBuji\Tests\Support\QuakeWorld;
-use ReBuji\Tests\Support\SteppingClock;
 
 /**
  * @author shimomo
@@ -72,7 +70,8 @@ final class NotificationSenderTest extends TestCase
             $contacts[] = $world->contact($world->person('従業員 ' . $i, '2221300', addresses: 4));
         }
 
-        $world->sender(new SteppingClock(new DateTimeImmutable('2009-08-10T20:12:00Z'), 1))->sendFirstContacts();
+        self::eachMailTakes($world, 1);
+        $world->sender()->sendFirstContacts();
 
         $this->assertCount(8, $world->mailer->sent);
         $this->assertSame(Notification::PENDING, $world->contactNow($contacts[2])->state);
@@ -85,12 +84,11 @@ final class NotificationSenderTest extends TestCase
         $world->contact($world->person('山田 花子', '2221300'));
         $world->contact($world->person('佐藤 次郎', '2221300'));
 
-        $world->sender(new SteppingClock(new DateTimeImmutable('2009-08-10T20:12:00Z'), 10))->sendFirstContacts();
+        self::eachMailTakes($world, 10);
+        $world->sender()->sendFirstContacts();
 
         $times = array_map(static fn(array $row): string => (string) $row['attempted_at'], $world->db->fetchAll('SELECT attempted_at FROM messages ORDER BY id'));
-        $this->assertCount(2, $times);
-        $this->assertGreaterThan('2009-08-10T20:12:00Z', $times[0]);
-        $this->assertGreaterThan($times[0], $times[1]);
+        $this->assertSame(['2009-08-10T20:12:10Z', '2009-08-10T20:12:20Z'], $times);
     }
 
     #[Test]
@@ -406,8 +404,9 @@ final class NotificationSenderTest extends TestCase
             $contacts[] = $world->contact($world->person('従業員 ' . $i, '2221300'));
         }
 
-        // Each person reads the clock once for the budget and once for each mail recorded: 0, 40, 80, 120, 160, 200.
-        $world->sender(new SteppingClock(new DateTimeImmutable('2009-08-10T20:12:00Z'), 40))->sendFirstContacts();
+        // Two mails take the run past its 120 seconds.
+        self::eachMailTakes($world, 61);
+        $world->sender()->sendFirstContacts();
 
         $this->assertCount(2, $world->mailer->sent);
         $this->assertSame(Notification::PENDING, $world->contactNow($contacts[2])->state);
@@ -487,6 +486,16 @@ final class NotificationSenderTest extends TestCase
         $world->sender()->sendFirstContacts();
 
         $this->assertSame(['person2@example.com', 'person1@example.com'], $world->mailer->recipients());
+    }
+
+    /**
+     * Has the mail server take this long over each mail.
+     */
+    private static function eachMailTakes(QuakeWorld $world, int $seconds): void
+    {
+        $world->mailer->whileSending = static function () use ($world, $seconds): void {
+            $world->clock->advance('+' . $seconds . ' seconds');
+        };
     }
 
     private static function world(): QuakeWorld

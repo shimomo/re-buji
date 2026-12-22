@@ -242,8 +242,8 @@ final class PublicDirTest extends TestCase
             mkdir($dir . '/mnt');
             $said = [];
 
-            // One under a directory this user cannot look into (another user's home), and two under an empty one, as where a
-            // disk is not mounted.
+            // One under a directory this user cannot look into (another user's home), and two under an empty one, as
+            // where a disk is not mounted.
             foreach ([$locked . '/re-buji', $dir . '/mnt/re-buji', $dir . '/mnt/data/re-buji'] as $i => $pointed) {
                 $public = $dir . '/www' . $i;
                 mkdir($public);

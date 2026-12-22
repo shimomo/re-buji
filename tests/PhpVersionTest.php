@@ -8,6 +8,7 @@ use Closure;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use ReBuji\Tests\Support\TemporaryDirectory;
+use RuntimeException;
 
 /**
  * @author shimomo
@@ -82,6 +83,63 @@ final class PhpVersionTest extends TestCase
             TemporaryDirectory::remove($root);
             TemporaryDirectory::remove($www);
         }
+    }
+
+    #[Test]
+    public function answersTheWebWithAPlain500(): void
+    {
+        $root = TemporaryDirectory::create();
+        $server = null;
+
+        try {
+            mkdir($root . '/public');
+            mkdir($root . '/src');
+            copy(dirname(__DIR__) . '/public/index.php', $root . '/public/index.php');
+            file_put_contents($root . '/src/php-version.php', "<?php\n\nreturn static fn(int \$versionId, string \$version, bool \$cron): string => 'PHP 8.3 以上が必要です';\n");
+            [$server, $address] = self::serve($root . '/public');
+            $page = fopen('http://' . $address . '/', 'r', false, stream_context_create(['http' => ['ignore_errors' => true, 'timeout' => 10]]));
+            assert(is_resource($page));
+            $body = stream_get_contents($page);
+            $headers = stream_get_meta_data($page)['wrapper_data'] ?? null;
+            $this->assertIsArray($headers);
+
+            // 500, so no monitor or search engine takes it for the site; plain, so the words show without HTML.
+            $this->assertStringContainsString(' 500 ', (string) $headers[0]);
+            $this->assertContains('content-type: text/plain; charset=utf-8', array_map(static fn(mixed $header): string => strtolower((string) $header), $headers));
+            $this->assertSame("PHP 8.3 以上が必要です\n", $body);
+        } finally {
+            if (is_resource($server)) {
+                proc_terminate($server);
+                proc_close($server);
+            }
+
+            TemporaryDirectory::remove($root);
+        }
+    }
+
+    /**
+     * PHP's own web server on $directory, on a port it finds free, and its address.
+     *
+     * @return array{resource, string}
+     */
+    private static function serve(string $directory): array
+    {
+        $server = proc_open([PHP_BINARY, '-S', '127.0.0.1:0', '-t', $directory], [1 => ['file', '/dev/null', 'w'], 2 => ['pipe', 'w']], $pipes);
+        assert(is_resource($server));
+        $said = '';
+
+        // It names the port in the line that says it has started. A php.ini may have PHP warn of something before that.
+        while (($line = fgets($pipes[2])) !== false) {
+            $said .= $line;
+
+            if (preg_match('#\(http://(127\.0\.0\.1:[1-9][0-9]*)\) started#', $line, $address) === 1) {
+                return [$server, $address[1]];
+            }
+        }
+
+        proc_close($server);
+
+        throw new RuntimeException('PHP\'s web server did not start: ' . $said);
     }
 
     /**

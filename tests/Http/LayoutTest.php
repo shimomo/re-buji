@@ -17,6 +17,23 @@ use ReBuji\Version;
  */
 final class LayoutTest extends TestCase
 {
+    /** The color names of CSS (CSS Color Module Level 4, 6.1), with spaces between them. */
+    private const string COLOR_NAMES = 'aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown'
+        . ' burlywood cadetblue chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan'
+        . ' darkgoldenrod darkgray darkgreen darkgrey darkkhaki darkmagenta darkolivegreen darkorange darkorchid'
+        . ' darkred darksalmon darkseagreen darkslateblue darkslategray darkslategrey darkturquoise darkviolet'
+        . ' deeppink deepskyblue dimgray dimgrey dodgerblue firebrick floralwhite forestgreen fuchsia gainsboro'
+        . ' ghostwhite gold goldenrod gray green greenyellow grey honeydew hotpink indianred indigo ivory khaki'
+        . ' lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan lightgoldenrodyellow'
+        . ' lightgray lightgreen lightgrey lightpink lightsalmon lightseagreen lightskyblue lightslategray'
+        . ' lightslategrey lightsteelblue lightyellow lime limegreen linen magenta maroon mediumaquamarine mediumblue'
+        . ' mediumorchid mediumpurple mediumseagreen mediumslateblue mediumspringgreen mediumturquoise'
+        . ' mediumvioletred midnightblue mintcream mistyrose moccasin navajowhite navy oldlace olive olivedrab orange'
+        . ' orangered orchid palegoldenrod palegreen paleturquoise palevioletred papayawhip peachpuff peru pink plum'
+        . ' powderblue purple rebeccapurple red rosybrown royalblue saddlebrown salmon sandybrown seagreen seashell'
+        . ' sienna silver skyblue slateblue slategray slategrey snow springgreen steelblue tan teal thistle tomato'
+        . ' turquoise violet wheat white whitesmoke yellow yellowgreen';
+
     #[Test]
     public function linksTheStylesheetUnderTheBasePathWithTheVersion(): void
     {
@@ -154,12 +171,18 @@ final class LayoutTest extends TestCase
     public function keepsEveryColorInTheRoot(): void
     {
         $css = (string) file_get_contents(dirname(__DIR__, 2) . '/public/assets/app.css');
-        // Everything after the :root block, which ends at the file's first closing brace.
-        $rules = substr($css, (int) strpos($css, '}') + 1);
+        // Everything after the :root block, which ends at the file's first closing brace, without the comments.
+        $rules = (string) preg_replace('#/\*.*?\*/#s', '', substr($css, (int) strpos($css, '}') + 1));
 
         $this->assertSame(0, preg_match_all('/#[0-9a-fA-F]{3,8}\b/', $rules, $found), implode(', ', $found[0]));
-        // Color functions too. Named colors (white, red…) are not looked for: the words come up in names such as white-space.
-        $this->assertSame(0, preg_match_all('/\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(/i', $rules, $found), implode(', ', $found[0]));
+        $this->assertSame(0, preg_match_all('/\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix|light-dark)\(/i', $rules, $found), implode(', ', $found[0]));
+
+        // Color names, in the values alone: the words come up in the names of properties and variables (white-space).
+        preg_match_all('/:([^:;{}]+)(?=[;}])/', $rules, $values);
+        $names = '/(?<![\w-])(?:' . str_replace(' ', '|', self::COLOR_NAMES) . ')(?![\w-])/i';
+        $this->assertSame([], preg_grep($names, $values[1]));
+        // The search itself finds one.
+        $this->assertSame(1, preg_match($names, 'solid 1px white'));
     }
 
     #[Test]

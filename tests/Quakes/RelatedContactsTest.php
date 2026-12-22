@@ -53,6 +53,22 @@ final class RelatedContactsTest extends TestCase
     }
 
     #[Test]
+    public function keepsAnOldReadingNotReceivedYetAgainstATieTheFoldedQuakeConfirmed(): void
+    {
+        $notYet = self::city('0321000', null, MatchedCity::BASIS_CITY, true);
+        [$world, $a] = self::contactForA([$notYet]);
+        $b = self::foldB($world, $a, [$notYet]);
+        $folded = $world->notifications->forEarthquake($b)[0];
+
+        $world->related->revise($folded, [self::city('0321000', '5-', MatchedCity::BASIS_CITY)], 5);
+
+        // The folded contact has the confirmed 5弱. The one that goes out cannot tell whose its own reading was, so it
+        // stays on the careful side until its own quake is judged again.
+        $this->assertFalse(self::cities($world, $folded->id)[0]->notYetReceived);
+        $this->assertTrue(self::cities($world, $a)[0]->notYetReceived);
+    }
+
+    #[Test]
     public function stopsHoldingTheContactUpOnceTheFoldedQuakeIsCancelled(): void
     {
         $fromB = self::city('0321000', '6-', MatchedCity::BASIS_AREA);

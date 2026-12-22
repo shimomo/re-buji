@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ReBuji\Tests\Support;
 
+use Closure;
 use DateTimeImmutable;
 use InvalidArgumentException;
 use Override;
@@ -25,6 +26,13 @@ final class FakeMailbox implements Mailbox
     public array $seen = [];
 
     public bool $unavailable = false;
+
+    /**
+     * Called while each mail is marked seen: lets a test have the server take its time.
+     *
+     * @var (Closure(): void)|null
+     */
+    public ?Closure $whileMarking = null;
 
     /**
      * @var list<array{since: DateTimeImmutable, limit: int}>
@@ -96,7 +104,16 @@ final class FakeMailbox implements Mailbox
     #[Override]
     public function markSeen(RawMail $mail): void
     {
+        if ($this->whileMarking !== null) {
+            ($this->whileMarking)();
+        }
+
         $this->seen[] = $mail->uid;
+    }
+
+    public function markAllUnseen(): void
+    {
+        $this->seen = [];
     }
 
     /**

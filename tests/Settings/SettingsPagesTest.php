@@ -290,16 +290,58 @@ final class SettingsPagesTest extends TestCase
     }
 
     #[Test]
-    public function explainsATestMailRefusedForNow(): void
+    public function explainsAndRecordsATestMailRefused(): void
     {
-        [$app, $container, $root] = self::loggedIn(new RecordingMailSender(['admin@example.com' => 'defer']));
+        $mailer = new RecordingMailSender();
+        [$app, $container, $root] = self::loggedIn($mailer);
 
         try {
             $app->handle(TestApp::request('POST', '/settings', self::form() + TestApp::csrf($container)));
-            $response = $app->handle(TestApp::request('POST', '/settings/test-mail', TestApp::csrf($container)));
 
-            $this->assertSame(200, $response->getStatusCode());
-            $this->assertStringContainsString('テストメールを送れませんでした：450 4.1.2', (string) $response->getBody());
+            // For now, then for good.
+            foreach (['defer' => '450 4.1.2', 'refuse' => '550 5.1.1'] as $failure => $code) {
+                $mailer->failures = [TestApp::ADMIN_EMAIL => $failure];
+                $response = $app->handle(TestApp::request('POST', '/settings/test-mail', TestApp::csrf($container)));
+
+                $this->assertSame(200, $response->getStatusCode());
+                $this->assertStringContainsString('テストメールを送れませんでした：' . $code, (string) $response->getBody());
+            }
+
+            // The server was asked, so both count in the hourly limit.
+            $db = $container->get(Database::class);
+            $this->assertInstanceOf(Database::class, $db);
+            $this->assertSame(
+                [['test', 0, '450 4.1.2'], ['test', 0, '550 5.1.1']],
+                array_map(static fn(array $row): array => [(string) $row['kind'], (int) $row['sent'], substr((string) $row['error'], 0, 9)], $db->fetchAll('SELECT kind, sent, error FROM messages ORDER BY id')),
+            );
+        } finally {
+            TemporaryDirectory::remove($root);
+        }
+    }
+
+    #[Test]
+    public function recordsATestMailWhenItWent(): void
+    {
+        $clock = new FrozenClock();
+        $mailer = new RecordingMailSender();
+        $mailer->whileSending = static function () use ($clock): void {
+            $clock->advance('+20 seconds');
+        };
+        [$app, $container, $root] = TestApp::installed([MailSender::class => $mailer, ClockInterface::class => $clock]);
+
+        try {
+            TestApp::logIn($app, $container);
+            $app->handle(TestApp::request('POST', '/settings', self::form() + TestApp::csrf($container)));
+            $app->handle(TestApp::request('POST', '/settings/test-mail', TestApp::csrf($container)));
+            $mailer->failures = [TestApp::ADMIN_EMAIL => 'defer'];
+            $app->handle(TestApp::request('POST', '/settings/test-mail', TestApp::csrf($container)));
+
+            $db = $container->get(Database::class);
+            $this->assertInstanceOf(Database::class, $db);
+            $this->assertSame(
+                [[1, '2026-11-05T03:12:20Z'], [0, '2026-11-05T03:12:40Z']],
+                array_map(static fn(array $row): array => [(int) $row['sent'], (string) $row['attempted_at']], $db->fetchAll('SELECT sent, attempted_at FROM messages ORDER BY id')),
+            );
         } finally {
             TemporaryDirectory::remove($root);
         }
@@ -355,6 +397,35 @@ final class SettingsPagesTest extends TestCase
             $this->assertInstanceOf(SystemState::class, $state);
             $this->assertSame('2026-11-05T03:12:00Z', $state->get('imap.since'));
             $this->assertStringContainsString('name="imap_host" value="imap.example.co.jp"', (string) $app->handle(TestApp::request('GET', '/settings'))->getBody());
+        } finally {
+            TemporaryDirectory::remove($root);
+        }
+    }
+
+    #[Test]
+    public function readsTheMailboxAnewWhenTheSendingAccountItUsesChanges(): void
+    {
+        $clock = new FrozenClock();
+        [$app, $container, $root] = TestApp::installed([MailSender::class => new RecordingMailSender(), ClockInterface::class => $clock]);
+
+        try {
+            TestApp::logIn($app, $container);
+            $app->handle(TestApp::request('POST', '/settings', self::imap() + self::form() + TestApp::csrf($container)));
+
+            // With no user name of its own, the mailbox is the sending account's.
+            $clock->advance('+10 minutes');
+            $app->handle(TestApp::request('POST', '/settings', ['smtp_username' => 'other@example.co.jp'] + self::imap() + self::form() + TestApp::csrf($container)));
+            $this->assertSame('2026-11-05T03:22:00Z', self::state($container)->get('imap.since'));
+
+            $clock->advance('+10 minutes');
+            $app->handle(TestApp::request('POST', '/settings', ['smtp_username' => 'other@example.co.jp', 'mail_subject' => '地震です（{地震}）', 'mail_from_address' => 'bcp@example.co.jp'] + self::imap() + self::form() + TestApp::csrf($container)));
+            $this->assertSame('地震です（{地震}）', self::settings($container)->get('mail.subject'));
+            $this->assertSame('2026-11-05T03:22:00Z', self::state($container)->get('imap.since'));
+
+            // Given its own user name, it stays the same mailbox whatever sends.
+            $own = ['smtp_username' => 'third@example.co.jp', 'imap_username' => 'other@example.co.jp', 'imap_password' => 'anpi-password'];
+            $app->handle(TestApp::request('POST', '/settings', $own + self::imap() + self::form() + TestApp::csrf($container)));
+            $this->assertSame('2026-11-05T03:22:00Z', self::state($container)->get('imap.since'));
         } finally {
             TemporaryDirectory::remove($root);
         }
@@ -425,6 +496,8 @@ final class SettingsPagesTest extends TestCase
         [$app, $container, $root] = self::lockedIn();
 
         try {
+            // The one field below that is not locked and says which mailbox is read: the same as posted.
+            self::settings($container)->save(['smtp.username' => self::form()['smtp_username']]);
             $response = $app->handle(TestApp::request('POST', '/settings', ['smtp_host' => 'evil.example', 'smtp_password' => 'evil', 'imap_host' => 'evil.example', 'hourly_limit' => '300'] + self::form() + self::imap() + TestApp::csrf($container)));
 
             $this->assertSame(302, $response->getStatusCode());
@@ -504,6 +577,14 @@ final class SettingsPagesTest extends TestCase
 
             $this->assertSame(0, $boot());
 
+            $this->assertSame($since, self::state(TestApp::build($root, $services)[1])->get('imap.since'));
+
+            // The same through the sending account, which this mailbox uses.
+            $app->handle(TestApp::request('POST', '/settings', ['smtp_username' => 'other@example.co.jp'] + self::form() + self::imap() + TestApp::csrf($container)));
+            $since = self::state($container)->get('imap.since');
+            $clock->advance('+1 hour');
+
+            $this->assertSame(0, $boot());
             $this->assertSame($since, self::state(TestApp::build($root, $services)[1])->get('imap.since'));
         } finally {
             TemporaryDirectory::remove($root);

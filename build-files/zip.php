@@ -17,7 +17,7 @@ declare(strict_types=1);
 
 [$source, $target, $mtime] = array_slice($argv, 1) + [null, null, null];
 
-if (!is_string($source) || !is_string($target) || !is_dir($source) || !is_string($mtime) || preg_match('/^[0-9]+$/', $mtime) !== 1) {
+if (!is_string($source) || !is_string($target) || !is_dir($source) || !is_string($mtime) || preg_match('/\A[0-9]+\z/', $mtime) !== 1) {
     fwrite(STDERR, "Usage: php build-files/zip.php <source directory> <target zip> <mtime>\n");
     exit(1);
 }
@@ -55,8 +55,6 @@ foreach ($entries as $entry) {
 ksort($sorted, SORT_STRING);
 
 foreach ($sorted as $name => $entry) {
-    $name = (string) $name;
-
     if ($entry->isDir()) {
         $folder($name);
         continue;

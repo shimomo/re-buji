@@ -129,11 +129,18 @@ final class BuildZipTest extends TestCase
 
         try {
             mkdir($work . '/app');
-            exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(dirname(__DIR__) . '/build-files/zip.php') . ' '
-                . escapeshellarg($work . '/app') . ' ' . escapeshellarg($work . '/three.zip') . ' 2>&1', $output, $status);
+            $command = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(dirname(__DIR__) . '/build-files/zip.php') . ' '
+                . escapeshellarg($work . '/app') . ' ' . escapeshellarg($work . '/three.zip');
 
-            $this->assertSame(1, $status);
-            $this->assertContains('Usage: php build-files/zip.php <source directory> <target zip> <mtime>', array_map(strval(...), $output));
+            // None, and what is not a time: git log's lines when a signature is shown, for one.
+            foreach (['', " ''", " 'gpg: Signature made'", " '1700000000\n'", " '-1'", " '17e8'"] as $time) {
+                $output = [];
+                exec($command . $time . ' 2>&1', $output, $status);
+
+                $this->assertSame(1, $status, $time);
+                $this->assertContains('Usage: php build-files/zip.php <source directory> <target zip> <mtime>', array_map(strval(...), $output), $time);
+                $this->assertFileDoesNotExist($work . '/three.zip', $time);
+            }
         } finally {
             TemporaryDirectory::remove($work);
         }

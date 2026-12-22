@@ -51,6 +51,8 @@ final class LoginHashesTest extends TestCase
 
         $this->assertStringStartsWith('$2y$' . sprintf('%02d', PASSWORD_BCRYPT_DEFAULT_COST) . '$', $hashes->dummy());
         $this->assertTrue($hashes->weakerThanDefault(password_hash('x', PASSWORD_BCRYPT, ['cost' => PASSWORD_BCRYPT_DEFAULT_COST - 1])));
+        // And one made just now stays, or every login would make it anew.
+        $this->assertFalse($hashes->weakerThanDefault(password_hash('x', PASSWORD_BCRYPT)));
     }
 
     #[Test]
