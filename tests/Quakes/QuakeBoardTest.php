@@ -354,7 +354,7 @@ final class QuakeBoardTest extends TestCase
         foreach ([[null, '家が傾きました'], [$second, '水が出ません']] as $i => [$quake, $body]) {
             $person = $world->person('従業員 ' . $i, '2221300');
             $first = $world->contact($person, quake: $quake);
-            $world->db->execute("UPDATE notifications SET answer = 'needs_check', replied_at = '2009-08-10T20:20:00Z' WHERE id = ?", [$first]);
+            $world->db->execute("UPDATE notifications SET answer = 'needs_check', answer_source = 'mail', answered_by = '管理 花子', proxy_note = ?, replied_at = '2009-08-10T20:20:00Z' WHERE id = ?", ['メモ ' . $i, $first]);
             $world->replies->record($first, 'reply', 'thread', 'person' . ($i + 1) . '@example.com', 'Re:', $body, null, new DateTimeImmutable('2009-08-10T20:20:00Z'));
             $folded = $world->contact($person, state: Notification::MERGED, quake: $third);
             $world->db->execute('UPDATE notifications SET merged_into_id = ? WHERE id = ?', [$first, $folded]);
@@ -364,6 +364,7 @@ final class QuakeBoardTest extends TestCase
 
         $this->assertSame(['駿河湾・最大震度6弱', '岩手県沖・最大震度5強'], array_map(static fn(BoardRow $row): ?string => $row->foldedInto, $rows));
         $this->assertSame([['家が傾きました'], ['水が出ません']], array_map(static fn(BoardRow $row): array => $row->bodies, $rows));
+        $this->assertSame(['管理 花子 さんが代理で残したメモ：「メモ 0」', '管理 花子 さんが代理で残したメモ：「メモ 1」'], array_map(static fn(BoardRow $row): ?string => $row->earlierNote, $rows));
     }
 
     /**

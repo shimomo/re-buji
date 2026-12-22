@@ -7,6 +7,7 @@ namespace ReBuji\Tests;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use ReBuji\Tests\Support\TemporaryDirectory;
+use ReBuji\Tests\Support\WarningPhp;
 use ReBuji\Version;
 
 /**
@@ -115,7 +116,7 @@ final class ReleaseScriptTest extends TestCase
             file_put_contents($notes, "変わったこと\n");
             $tag = 'v' . Version::CURRENT;
 
-            [$status, $output, $asked] = self::release($work, 'publish ' . Version::CURRENT . ' ' . $notes);
+            [$status, $output, $asked] = self::release($work, 'publish ' . Version::CURRENT . ' ' . escapeshellarg($notes));
 
             $this->assertSame(0, $status, $output);
             $this->assertSame(
@@ -139,7 +140,7 @@ final class ReleaseScriptTest extends TestCase
                 $notes = dirname($work) . '/notes.md';
                 file_put_contents($notes, "変わったこと\n");
 
-                [$status, $output] = self::release($work, 'publish ' . Version::CURRENT . ' ' . $notes, [$variable => $wrong]);
+                [$status, $output] = self::release($work, 'publish ' . Version::CURRENT . ' ' . escapeshellarg($notes), [$variable => $wrong]);
 
                 $this->assertSame(1, $status, $output);
                 $built = hash('sha256', $file === 'zip' ? self::ZIP : self::INSTALL);
@@ -150,19 +151,39 @@ final class ReleaseScriptTest extends TestCase
     }
 
     #[Test]
-    public function publishesNothingWithoutASignature(): void
+    public function readsTheVersionWithAPhpThatPrintsStartupWarnings(): void
     {
         $this->inClone(function (string $work): void {
-            $notes = dirname($work) . '/notes.md';
-            file_put_contents($notes, "変わったこと\n");
+            mkdir(dirname($work) . '/fake');
+            WarningPhp::write(dirname($work) . '/fake/php');
 
-            [$status, $output, $asked] = self::release($work, 'publish ' . Version::CURRENT . ' ' . $notes, ['GPG_FAILS' => '1']);
+            [$status, $output] = self::release($work, 'check ' . Version::CURRENT);
 
-            $this->assertNotSame(0, $status, $output);
-            $this->assertSame([], $asked);
-            $this->assertSame('', self::git($work, 'tag'));
-            $this->assertSame('', self::git($work, 'ls-remote --tags origin'));
+            $this->assertSame(0, $status, $output);
         }, true);
+    }
+
+    #[Test]
+    public function publishesNothingWithoutASignature(): void
+    {
+        // gpg cannot sign, or what it signed does not hold.
+        foreach (['sign' => false, 'verify' => true] as $step => $tagged) {
+            $this->inClone(function (string $work) use ($step, $tagged): void {
+                $notes = dirname($work) . '/notes.md';
+                file_put_contents($notes, "変わったこと\n");
+                $tag = 'v' . Version::CURRENT;
+
+                [$status, $output, $asked] = self::release($work, 'publish ' . Version::CURRENT . ' ' . escapeshellarg($notes), ['GPG_FAILS' => $step]);
+
+                $this->assertNotSame(0, $status, $output);
+                // It came as far as the tag.
+                $this->assertStringContainsString('install.sh sha256 ' . hash('sha256', self::INSTALL), $output);
+                $this->assertSame($tagged, str_contains($output, 'tag ' . $tag . ' is not signed; fix gpg and delete the tag before trying again'), $output);
+                $this->assertSame([], $asked);
+                $this->assertSame($tagged ? $tag : '', self::git($work, 'tag'));
+                $this->assertSame('', self::git($work, 'ls-remote --tags origin'));
+            }, true);
+        }
     }
 
     #[Test]
@@ -222,20 +243,19 @@ final class ReleaseScriptTest extends TestCase
     /**
      * Runs the script to its end: gpg and gh are stand-ins that sign and answer as the real ones do.
      *
-     * @param array<string, string> $env ZIP_DIGEST or INSTALL_DIGEST: what GitHub says it got; GPG_FAILS: no signature
+     * @param array<string, string> $env ZIP_DIGEST or INSTALL_DIGEST: what GitHub says it got; GPG_FAILS: sign or verify
      *
      * @return array{int, string, list<string>} the exit status, the output with stderr, and what gh was asked, a line each
      */
     private static function release(string $work, string $arguments, array $env = []): array
     {
         $fake = dirname($work) . '/fake';
-        mkdir($fake);
+        is_dir($fake) || mkdir($fake);
         self::script($fake . '/gpg', <<<'SH'
             cat > /dev/null
-            [ -z "${GPG_FAILS:-}" ] || exit 2
             case " $* " in
-                *" --verify "*) printf '[GNUPG:] NEWSIG\n[GNUPG:] GOODSIG 0 t\n' ;;
-                *) printf -- '-----BEGIN PGP SIGNATURE-----\n\nx\n-----END PGP SIGNATURE-----\n'; echo "[GNUPG:] SIG_CREATED D" >&2 ;;
+                *" --verify "*) [ "${GPG_FAILS:-}" != verify ] || exit 1; printf '[GNUPG:] NEWSIG\n[GNUPG:] GOODSIG 0 t\n' ;;
+                *) [ "${GPG_FAILS:-}" != sign ] || exit 2; printf -- '-----BEGIN PGP SIGNATURE-----\n\nx\n-----END PGP SIGNATURE-----\n'; echo "[GNUPG:] SIG_CREATED D" >&2 ;;
             esac
 
             SH);

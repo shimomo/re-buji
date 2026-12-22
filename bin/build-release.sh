@@ -16,7 +16,8 @@ mkdir -p "$app"
 git -C "$root" archive HEAD | tar -x -C "$app"
 
 # The zip carries the version its code says it is: it shows on the database update screen and goes to JMA.
-code=$(php -r 'require $argv[1]; echo ReBuji\Version::CURRENT;' "$app/src/Version.php")
+# Startup warnings of php, if any, go to stderr and not into what is read.
+code=$(php -d display_errors=stderr -r 'require $argv[1]; echo ReBuji\Version::CURRENT;' "$app/src/Version.php")
 
 if [ "$code" != "$version" ]; then
     echo "src/Version.php says $code, not $version; change it and commit first" >&2

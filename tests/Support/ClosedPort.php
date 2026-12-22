@@ -7,8 +7,8 @@ namespace ReBuji\Tests\Support;
 use RuntimeException;
 
 /**
- * A port of this machine that refuses every connection at once: held by a socket that never listens, so no other
- * process can start answering on it while this object lives.
+ * A port of this machine that refuses every connection at once: held by a socket that never listens, so the system gives
+ * it to no other process that asks for a free one while this object lives.
  *
  * @author shimomo
  */

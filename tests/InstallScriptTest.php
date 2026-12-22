@@ -7,6 +7,7 @@ namespace ReBuji\Tests;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use ReBuji\Tests\Support\TemporaryDirectory;
+use ReBuji\Tests\Support\WarningPhp;
 use ZipArchive;
 
 /**
@@ -175,8 +176,10 @@ final class InstallScriptTest extends TestCase
     {
         $this->inHome(function (string $tmp, string $home): void {
             self::copyOfRelease($home . '/re-buji');
-            // The one on PATH is asked first, but a newer one kept elsewhere wins; one that is too old says nothing.
+            // The one on PATH is asked first, but a newer one kept elsewhere wins; one that is too old says nothing, and
+            // an older one asked after the newest does not take its place.
             self::phpThatSaysItIs('80301', $tmp . '/bin/php');
+            self::phpThatSaysItIs('80399', $tmp . '/host/opt/alt/php83/usr/bin/php');
             self::phpThatSaysItIs('', $tmp . '/host/usr/local/php/8.2/bin/php');
             self::phpThatSaysItIs('80406', $tmp . '/host/usr/local/php/8.4/bin/php');
             $path = ['PHP' => null, 'PATH' => $tmp . '/bin:/usr/bin:/bin'];
@@ -411,7 +414,7 @@ final class InstallScriptTest extends TestCase
     {
         $this->inHome(function (string $tmp, string $home): void {
             mkdir($tmp . '/bin');
-            self::warningPhp($tmp . '/bin/php');
+            WarningPhp::write($tmp . '/bin/php');
             mkdir($home . '/www');
             self::zipOfRelease($tmp . '/re-buji-9.9.9.zip', true);
 
@@ -433,7 +436,7 @@ final class InstallScriptTest extends TestCase
     {
         $this->inHome(function (string $tmp, string $home): void {
             mkdir($tmp . '/bin');
-            self::warningPhp($tmp . '/bin/php');
+            WarningPhp::write($tmp . '/bin/php');
             mkdir($home . '/www');
             self::zipOfRelease($tmp . '/re-buji-9.9.9.zip', true);
             self::fakeGitHub($tmp . '/bin/curl', $tmp . '/re-buji-9.9.9.zip');
@@ -520,14 +523,15 @@ final class InstallScriptTest extends TestCase
      */
     private function script(string $tmp): string
     {
+        $host = escapeshellarg($tmp . '/host');
         $moved = preg_replace_callback(
             '/^    for candidate in .*?; do$/ms',
-            static fn(array $places): string => str_replace([' /usr/', ' /opt/'], [' ' . $tmp . '/host/usr/', ' ' . $tmp . '/host/opt/'], $places[0]),
+            static fn(array $places): string => str_replace([' /usr/', ' /opt/'], [' ' . $host . '/usr/', ' ' . $host . '/opt/'], $places[0]),
             (string) file_get_contents(dirname(__DIR__) . '/bin/install.sh'),
         );
         $this->assertIsString($moved);
         // One place for each /usr/local/php/*, /usr/bin/php8.x and /opt/alt/php8x the script names.
-        $this->assertSame(7, substr_count($moved, ' ' . $tmp . '/host/'), 'bin/install.sh names its places another way');
+        $this->assertSame(7, substr_count($moved, ' ' . $host . '/'), 'bin/install.sh names its places another way');
         file_put_contents($tmp . '/install.sh', $moved);
 
         return $tmp . '/install.sh';
@@ -570,22 +574,6 @@ final class InstallScriptTest extends TestCase
             is_dir(dirname($file)) || mkdir(dirname($file), 0777, true);
             file_put_contents($file, $content);
         }
-    }
-
-    /**
-     * A php whose php.ini shows startup errors (a library that will not load, a deprecated directive): it prints a
-     * warning on stdout before anything else, unless it is run with -d display_errors=stderr.
-     */
-    private static function warningPhp(string $path): void
-    {
-        file_put_contents($path, "#!/bin/sh\n"
-            . "for argument in \"\$@\"; do\n"
-            . '    [ "$argument" != display_errors=stderr ] || exec ' . escapeshellarg(PHP_BINARY) . " \"\$@\"\n"
-            . "done\n"
-            . "echo\n"
-            . "echo \"Warning: PHP Startup: Unable to load dynamic library 'missing.so' in Unknown on line 0\"\n"
-            . 'exec ' . escapeshellarg(PHP_BINARY) . " \"\$@\"\n");
-        chmod($path, 0755);
     }
 
     /**

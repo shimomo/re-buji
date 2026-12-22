@@ -29,7 +29,7 @@ final class FakeImapServer
     {
         $transcript = (string) tempnam(sys_get_temp_dir(), 'rebuji-imap-');
         $process = proc_open(
-            [PHP_BINARY, __DIR__ . '/fake-imap-server.php', $mailDir, $transcript, json_encode($options, JSON_THROW_ON_ERROR)],
+            [PHP_BINARY, '-d', 'display_errors=stderr', __DIR__ . '/fake-imap-server.php', $mailDir, $transcript, json_encode($options, JSON_THROW_ON_ERROR)],
             [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes,
         );

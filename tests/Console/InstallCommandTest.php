@@ -601,21 +601,24 @@ final class InstallCommandTest extends TestCase
     }
 
     #[Test]
-    public function leavesCrontabAloneWhenAnsweredNo(): void
+    public function leavesCrontabAloneUnlessAnsweredYes(): void
     {
-        $root = $this->root();
-        $dir = TemporaryDirectory::create();
+        // Enter alone is no.
+        foreach (['n', ''] as $answer) {
+            $root = $this->root();
+            $dir = TemporaryDirectory::create();
 
-        try {
-            $sender = new RecordingMailSender();
-            [$code, $io, $calls] = $this->install($root, $this->args($dir), self::ADMIN . self::MAIL . "1\nn\n", $sender, new AnsweringMailbox($sender));
+            try {
+                $sender = new RecordingMailSender();
+                [$code, $io, $calls] = $this->install($root, $this->args($dir), self::ADMIN . self::MAIL . "1\n" . $answer . "\n", $sender, new AnsweringMailbox($sender));
 
-            $this->assertSame(0, $code, $io->errors());
-            $this->assertSame([], $this->written($calls));
-            $this->assertStringContainsString('  * * * * * ' . self::PHP . ' ', $io->output());
-        } finally {
-            TemporaryDirectory::remove($root);
-            TemporaryDirectory::remove($dir);
+                $this->assertSame(0, $code, $io->errors());
+                $this->assertSame([], $this->written($calls));
+                $this->assertStringContainsString('  * * * * * ' . self::PHP . ' ', $io->output());
+            } finally {
+                TemporaryDirectory::remove($root);
+                TemporaryDirectory::remove($dir);
+            }
         }
     }
 

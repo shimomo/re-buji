@@ -60,7 +60,8 @@ git -C "$root" fetch -q origin main
 [ "$(git -C "$root" rev-parse HEAD)" = "$(git -C "$root" rev-parse origin/main)" ] \
     || fail "main is not the same as origin/main; pull or push first"
 
-code=$(php -r 'require $argv[1]; echo ReBuji\Version::CURRENT;' "$root/src/Version.php")
+# Startup warnings of php, if any, go to stderr and not into what is read.
+code=$(php -d display_errors=stderr -r 'require $argv[1]; echo ReBuji\Version::CURRENT;' "$root/src/Version.php")
 [ "$code" = "$version" ] || fail "src/Version.php says $code, not $version; change it in a pull request first"
 
 if git -C "$root" rev-parse -q --verify "refs/tags/$tag" > /dev/null \
