@@ -19,4 +19,13 @@ final class Text
     {
         return preg_replace('/^[\s\p{Z}]+|[\s\p{Z}]+$/u', '', $text) ?? trim($text);
     }
+
+    /**
+     * What a form field or a stored record holds, when it is text; anything else (a missing field, a list) is as good
+     * as left empty.
+     */
+    public static function of(mixed $value): string
+    {
+        return is_string($value) ? $value : '';
+    }
 }

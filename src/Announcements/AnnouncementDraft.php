@@ -27,15 +27,11 @@ final readonly class AnnouncementDraft
     public static function fromInput(array $input): self
     {
         return new self(
-            Text::trim(self::text($input['subject'] ?? null)),
-            str_replace(["\r\n", "\r"], "\n", self::text($input['body'] ?? null)),
+            // One line, as a browser keeps the field when a text with line breaks is pasted into it.
+            Text::trim(str_replace(["\r", "\n"], '', Text::of($input['subject'] ?? null))),
+            str_replace(["\r\n", "\r"], "\n", Text::of($input['body'] ?? null)),
             ($input['replies'] ?? null) !== 'notice',
         );
-    }
-
-    public static function text(mixed $value): string
-    {
-        return is_string($value) ? $value : '';
     }
 
     /**

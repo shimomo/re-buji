@@ -22,4 +22,13 @@ final class TextTest extends TestCase
         $this->assertSame('', Text::trim(" \t\n"));
         $this->assertSame('山田', Text::trim('山田'));
     }
+
+    #[Test]
+    public function readsAnythingButTextAsEmpty(): void
+    {
+        $this->assertSame('無事', Text::of('無事'));
+        $this->assertSame('', Text::of(null));
+        $this->assertSame('', Text::of(7));
+        $this->assertSame('', Text::of(['a']));
+    }
 }

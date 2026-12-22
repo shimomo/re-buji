@@ -8,6 +8,7 @@ use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use ReBuji\Paths;
+use ReBuji\Text;
 use Slim\Exception\HttpNotFoundException;
 
 /**
@@ -36,7 +37,7 @@ final class ProbeController
             throw new HttpNotFoundException($request);
         }
 
-        $from = self::text($request->getQueryParams()['from'] ?? null);
+        $from = Text::of($request->getQueryParams()['from'] ?? null);
 
         if ($from === 'console') {
             return $this->reply('application/json', WebSide::detect($request->getServerParams(), $this->paths)->answer($stored));
@@ -51,11 +52,6 @@ final class ProbeController
         }
 
         return $this->reply('text/plain; charset=utf-8', $stored);
-    }
-
-    private static function text(mixed $value): string
-    {
-        return is_string($value) ? $value : '';
     }
 
     private function reply(string $contentType, string $body): ResponseInterface

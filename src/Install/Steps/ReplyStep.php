@@ -14,6 +14,7 @@ use ReBuji\Install\StepResult;
 use ReBuji\Mail\Imap\Mailbox;
 use ReBuji\Mail\Imap\MailboxUnavailable;
 use ReBuji\SystemState;
+use ReBuji\Text;
 use ReBuji\Time;
 
 /**
@@ -49,15 +50,15 @@ final class ReplyStep implements InstallStep
     #[Override]
     public function viewData(InstallContext $context): array
     {
-        return ['to' => self::text($context->draft()['mail.test_to'] ?? null)];
+        return ['to' => Text::of($context->draft()['mail.test_to'] ?? null)];
     }
 
     #[Override]
     public function submit(InstallContext $context, array $input): StepResult
     {
         $draft = $context->draft();
-        $messageId = self::text($draft['mail.test_message_id'] ?? null);
-        $number = self::text($draft['mail.test_number'] ?? null);
+        $messageId = Text::of($draft['mail.test_message_id'] ?? null);
+        $number = Text::of($draft['mail.test_number'] ?? null);
         $since = (string) (new SystemState(Database::fromConfig($context->config(), $context->paths), $this->clock))->get('imap.since');
         $mailbox = $context->container->get(Mailbox::class);
         assert($mailbox instanceof Mailbox);
@@ -71,10 +72,5 @@ final class ReplyStep implements InstallStep
         }
 
         return StepResult::failed(['まだ返信が見つかりません。返信してから少し待って、もう一度押してください。']);
-    }
-
-    private static function text(mixed $value): string
-    {
-        return is_string($value) ? $value : '';
     }
 }

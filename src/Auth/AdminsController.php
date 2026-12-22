@@ -43,9 +43,9 @@ final class AdminsController
     {
         $body = $request->getParsedBody();
         $body = is_array($body) ? $body : [];
-        $name = Text::trim(self::text($body['name'] ?? null));
-        $email = trim(self::text($body['email'] ?? null));
-        $password = self::text($body['password'] ?? null);
+        $name = Text::trim(Text::of($body['name'] ?? null));
+        $email = trim(Text::of($body['email'] ?? null));
+        $password = Text::of($body['password'] ?? null);
         $errors = [];
 
         if ($name === '') {
@@ -62,7 +62,7 @@ final class AdminsController
 
         $errors = [...$errors, ...PasswordPolicy::validate($password)];
 
-        if ($password !== self::text($body['password_confirmation'] ?? null)) {
+        if ($password !== Text::of($body['password_confirmation'] ?? null)) {
             $errors[] = '確認のパスワードが一致しません。';
         }
 
@@ -108,11 +108,6 @@ final class AdminsController
         $admin = $request->getAttribute('admin');
 
         return $admin['id'];
-    }
-
-    private static function text(mixed $value): string
-    {
-        return is_string($value) ? $value : '';
     }
 
     /**

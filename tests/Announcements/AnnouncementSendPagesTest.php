@@ -153,6 +153,12 @@ final class AnnouncementSendPagesTest extends TestCase
             $this->assertStringContainsString('送る相手を選んでください。', $nobody);
             $this->assertStringContainsString('name="subject"', $nobody);
 
+            $employees = $container->get(EmployeeRepository::class);
+            assert($employees instanceof EmployeeRepository);
+            $employees->create(new EmployeeInput('無所属 四郎', '', ['shiro@example.com'], [new EmployeeCity('1310100', '')], '', true));
+            $blank = (string) $app->handle(self::post($container, '/announcements/confirm', self::NOTICE + ['departments' => ['']]))->getBody();
+            $this->assertStringContainsString('送る相手を選んでください。', $blank);
+
             $nobodyThere = (string) $app->handle(self::post($container, '/announcements/confirm', self::NOTICE + ['departments' => ['大阪支店']]))->getBody();
             $this->assertStringContainsString('選んだ条件に当たる人がいません。', $nobodyThere);
 

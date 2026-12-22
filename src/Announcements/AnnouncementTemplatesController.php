@@ -117,7 +117,7 @@ final class AnnouncementTemplatesController
      */
     private static function name(array $input): string
     {
-        return Text::trim(AnnouncementDraft::text($input['name'] ?? null));
+        return Text::trim(Text::of($input['name'] ?? null));
     }
 
     /**

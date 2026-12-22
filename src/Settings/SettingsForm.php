@@ -69,7 +69,7 @@ final class SettingsForm
         $values = [];
 
         foreach (array_keys(self::FIELDS) as $field) {
-            $value = self::text($body[$field] ?? null);
+            $value = Text::of($body[$field] ?? null);
             $values[$field] = match ($field) {
                 'mail_body' => str_replace("\r\n", "\n", $value),
                 // A name of full-width spaces would show as no name in the From line.
@@ -79,11 +79,6 @@ final class SettingsForm
         }
 
         return $values;
-    }
-
-    private static function text(mixed $value): string
-    {
-        return is_string($value) ? $value : '';
     }
 
     /**
