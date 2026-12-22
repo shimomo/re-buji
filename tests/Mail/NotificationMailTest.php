@@ -161,6 +161,18 @@ final class NotificationMailTest extends TestCase
         $this->assertSame('[連絡 #a1b2c3d4] 【再送】山田 花子 さんへ：明日は臨時休業します', $resend->subject);
     }
 
+    #[Test]
+    public function addsNothingToAnAnnouncement(): void
+    {
+        // Late, and with a quake's placeholder a wording no longer takes: neither says anything here.
+        $announcement = new Earthquake(2, Earthquake::KIND_ANNOUNCEMENT, null, '{名前} さんへ：{地震}', null, null, null, new DateTimeImmutable('2009-08-10T00:12:00Z'), null, null, null, Earthquake::AUTO, true, null, null, false);
+
+        $mail = self::mails()->compose($announcement, self::contact([]), 'first', 'hanako@example.com');
+
+        $this->assertSame('[連絡 #a1b2c3d4] 山田 花子 さんへ：{地震}', $mail->subject);
+        $this->assertSame('', $mail->body);
+    }
+
     private static function announcement(): Earthquake
     {
         return new Earthquake(2, Earthquake::KIND_ANNOUNCEMENT, null, '{名前} さんへ：明日は臨時休業します', null, null, null, new DateTimeImmutable('2026-12-19T09:00:00Z'), null, null, null, Earthquake::AUTO, false, null, "{名前} さん\n\n明日は臨時休業します。\n", true);
