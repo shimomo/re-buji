@@ -8,7 +8,6 @@ use DateTimeImmutable;
 use LogicException;
 use PDO;
 use PDOStatement;
-use Psr\Clock\ClockInterface;
 use Psr\Log\NullLogger;
 use ReBuji\Auth\AdminRepository;
 use ReBuji\Config\Environment;
@@ -109,10 +108,7 @@ final class QuakeWorld
         $this->settings->save(['smtp.host' => 'smtp.example.co.jp', 'mail.from_address' => 'anpi@example.co.jp']);
     }
 
-    /**
-     * The sender, reading the given clock for its run (the world's clock by default).
-     */
-    public function sender(?ClockInterface $clock = null): NotificationSender
+    public function sender(): NotificationSender
     {
         return new NotificationSender(
             $this->notifications,
@@ -124,7 +120,7 @@ final class QuakeWorld
             $this->mailer,
             $this->settings,
             $this->state,
-            $clock ?? $this->clock,
+            $this->clock,
             new NullLogger(),
         );
     }
@@ -245,11 +241,11 @@ final class QuakeWorld
         return new ReplyMatcher($this->db, $this->messages, $this->clock);
     }
 
-    public function replyJob(?ClockInterface $clock = null, ?Environment $environment = null): ReplyJob
+    public function replyJob(?Environment $environment = null): ReplyJob
     {
         $recorder = new ReplyRecorder($this->db, $this->matcher(), $this->replies, $this->notifications, $this->messages, $this->clock);
 
-        return new ReplyJob($this->mailbox, $recorder, $this->replies, $this->settings, $this->state, $clock ?? $this->clock, new NullLogger(), $this->messages, $environment ?? new Environment([]));
+        return new ReplyJob($this->mailbox, $recorder, $this->replies, $this->settings, $this->state, $this->clock, new NullLogger(), $this->messages, $environment ?? new Environment([]));
     }
 
     public function contactNow(int $id): Notification

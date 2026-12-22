@@ -65,8 +65,8 @@ final class FailedTelegrams
     }
 
     /**
-     * The telegrams listed, oldest first. A value missing from an entry, as in one written before kinds were kept, is
-     * an empty string.
+     * The telegrams listed, oldest first. A value missing from an entry, as in one written before kinds were kept, or
+     * one that is not text, is an empty string.
      *
      * @return list<array{kind: string, title: string, url: string, reason: string, at: string}>
      */

@@ -68,6 +68,18 @@ final class ReplyRepositoryTest extends TestCase
         $db->execute("UPDATE notifications SET first_sent_at = '2026-11-05T03:00:00Z', last_sent_at = '2026-11-06T03:00:00Z' WHERE id = ?", [$contact]);
 
         $this->assertSame(2, $replies->countUnmatchedForQuake($quake));
+
+        // Another contact of the quake, first sent a day later and last sent two days later: the count starts at the
+        // first one's first mail still, and ends a day later.
+        $db->execute("INSERT INTO employees (name, department, memo, active, created_at, updated_at) VALUES ('佐藤 一郎', '', '', 1, '2026-11-05T03:00:00Z', '2026-11-05T03:00:00Z')");
+        $db->execute(
+            'INSERT INTO notifications (earthquake_id, employee_id, employee_name, employee_department, token, cities, priority, state, sent_count, first_sent_at, last_sent_at, created_at, updated_at)'
+            . " VALUES (?, ?, '佐藤 一郎', '', 'e5f6a7b8', '[]', 5, 'sent', 2, '2026-11-06T03:00:00Z', '2026-11-07T03:00:00Z', '2026-11-05T03:00:00Z', '2026-11-05T03:00:00Z')",
+            [$quake, $db->lastInsertId()],
+        );
+        $replies->record(null, 'reply', null, 'private@example.net', '無事です', '無事です', 'late@phone.example', new DateTimeImmutable('2026-11-14T03:00:01Z'));
+
+        $this->assertSame(3, $replies->countUnmatchedForQuake($quake));
     }
 
     #[Test]

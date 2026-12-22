@@ -290,16 +290,30 @@ final class SettingsPagesTest extends TestCase
     }
 
     #[Test]
-    public function explainsATestMailRefusedForNow(): void
+    public function explainsAndRecordsATestMailRefused(): void
     {
-        [$app, $container, $root] = self::loggedIn(new RecordingMailSender(['admin@example.com' => 'defer']));
+        $mailer = new RecordingMailSender();
+        [$app, $container, $root] = self::loggedIn($mailer);
 
         try {
             $app->handle(TestApp::request('POST', '/settings', self::form() + TestApp::csrf($container)));
-            $response = $app->handle(TestApp::request('POST', '/settings/test-mail', TestApp::csrf($container)));
 
-            $this->assertSame(200, $response->getStatusCode());
-            $this->assertStringContainsString('テストメールを送れませんでした：450 4.1.2', (string) $response->getBody());
+            // For now, then for good.
+            foreach (['defer' => '450 4.1.2', 'refuse' => '550 5.1.1'] as $failure => $code) {
+                $mailer->failures = [TestApp::ADMIN_EMAIL => $failure];
+                $response = $app->handle(TestApp::request('POST', '/settings/test-mail', TestApp::csrf($container)));
+
+                $this->assertSame(200, $response->getStatusCode());
+                $this->assertStringContainsString('テストメールを送れませんでした：' . $code, (string) $response->getBody());
+            }
+
+            // The server was asked, so both count in the hourly limit.
+            $db = $container->get(Database::class);
+            $this->assertInstanceOf(Database::class, $db);
+            $this->assertSame(
+                [['test', 0, '450 4.1.2'], ['test', 0, '550 5.1.1']],
+                array_map(static fn(array $row): array => [(string) $row['kind'], (int) $row['sent'], substr((string) $row['error'], 0, 9)], $db->fetchAll('SELECT kind, sent, error FROM messages ORDER BY id')),
+            );
         } finally {
             TemporaryDirectory::remove($root);
         }
