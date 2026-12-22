@@ -52,8 +52,9 @@ final class LoginController
     public function login(ServerRequestInterface $request): ResponseInterface
     {
         $body = $request->getParsedBody();
-        $email = is_array($body) && isset($body['email']) && is_string($body['email']) ? trim($body['email']) : '';
-        $password = is_array($body) && isset($body['password']) && is_string($body['password']) ? $body['password'] : '';
+        $body = is_array($body) ? $body : [];
+        $email = trim(Text::of($body['email'] ?? null));
+        $password = Text::of($body['password'] ?? null);
         $ip = Text::of($request->getServerParams()['REMOTE_ADDR'] ?? '');
         $now = $this->clock->now();
 

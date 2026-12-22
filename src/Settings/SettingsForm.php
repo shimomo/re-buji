@@ -72,6 +72,8 @@ final class SettingsForm
             $value = Text::of($body[$field] ?? null);
             $values[$field] = match ($field) {
                 'mail_body' => str_replace("\r\n", "\n", $value),
+                // One line, as a browser keeps the field (AnnouncementDraft reads an announcement's the same way).
+                'mail_subject' => trim(str_replace(["\r", "\n"], '', $value)),
                 // A name of full-width spaces would show as no name in the From line.
                 'mail_from_name' => Text::trim($value),
                 default => trim($value),

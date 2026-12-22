@@ -322,6 +322,29 @@ final class AnnouncementSendPagesTest extends TestCase
     }
 
     #[Test]
+    public function sendsWhereNobodyHasADepartment(): void
+    {
+        [$app, $container, $root] = TestApp::installed([ClockInterface::class => new FrozenClock()]);
+
+        try {
+            TestApp::logIn($app, $container);
+            $employees = $container->get(EmployeeRepository::class);
+            assert($employees instanceof EmployeeRepository);
+            $one = $employees->create(new EmployeeInput('山田 花子', '', ['hanako@example.com'], [new EmployeeCity('2221300', '')], '', true));
+            $employees->create(new EmployeeInput('佐藤 一郎', '', ['ichiro@example.com'], [new EmployeeCity('1310100', '')], '', true));
+
+            $everyone = (string) $app->handle(self::post($container, '/announcements/confirm', self::NOTICE + ['everyone' => '1']))->getBody();
+            $this->assertStringContainsString('送る相手：2 人', $everyone);
+
+            $picked = (string) $app->handle(self::post($container, '/announcements/confirm', self::NOTICE + ['employees' => [(string) $one]]))->getBody();
+            $this->assertStringContainsString('送る相手：1 人', $picked);
+            $this->assertStringContainsString('山田 花子', $picked);
+        } finally {
+            TemporaryDirectory::remove($root);
+        }
+    }
+
+    #[Test]
     public function opensBlankForATemplateThatIsGone(): void
     {
         [$app, $container, $root] = TestApp::installed([ClockInterface::class => new FrozenClock()]);
@@ -349,6 +372,10 @@ final class AnnouncementSendPagesTest extends TestCase
         try {
             TestApp::logIn($app, $container);
             self::people($container);
+            $employees = $container->get(EmployeeRepository::class);
+            assert($employees instanceof EmployeeRepository);
+            // In the same prefecture, but not in the municipality picked.
+            $employees->create(new EmployeeInput('高橋 五郎', '本社', ['goro@example.com'], [new EmployeeCity('1310200', '')], '', true));
 
             $page = (string) $app->handle(self::post($container, '/announcements/confirm', self::NOTICE + ['cities' => ['1310100']]))->getBody();
 
@@ -374,6 +401,8 @@ final class AnnouncementSendPagesTest extends TestCase
             $fields = self::NOTICE + ['everyone' => '1'];
             $refused = function (array $mark) use ($app, $container, $records, $fields): void {
                 /** @var array<string, mixed> $mark */
+                // Each try must say so itself: the last one's words stay until a page shows them.
+                TestApp::session($container)->remove('flash');
                 $response = $app->handle(self::post($container, '/announcements', $fields + $mark));
 
                 $this->assertSame('/announcements', $response->getHeaderLine('Location'));

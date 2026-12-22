@@ -164,7 +164,8 @@ final class NotificationMailTest extends TestCase
     #[Test]
     public function addsNothingToAnAnnouncement(): void
     {
-        // Late, and with a quake's placeholder a wording no longer takes: neither says anything here.
+        // Late, without a body, and with a placeholder only a quake's wording may use: no late line is added, and the
+        // placeholder stays as written.
         $announcement = new Earthquake(2, Earthquake::KIND_ANNOUNCEMENT, null, '{名前} さんへ：{地震}', null, null, null, new DateTimeImmutable('2009-08-10T00:12:00Z'), null, null, null, Earthquake::AUTO, true, null, null, false);
 
         $mail = self::mails()->compose($announcement, self::contact([]), 'first', 'hanako@example.com');

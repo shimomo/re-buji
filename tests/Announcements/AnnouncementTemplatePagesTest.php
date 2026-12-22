@@ -136,6 +136,8 @@ final class AnnouncementTemplatePagesTest extends TestCase
 
             $this->assertSame(200, $refused->getStatusCode());
             $this->assertStringContainsString('この名前のテンプレートはもうあります。', $body);
+            // The name too: it is what has to be changed.
+            $this->assertStringContainsString('name="name" value="臨時休業"', $body);
             $this->assertStringContainsString('value="明日は自宅待機です"', $body);
             $this->assertStringContainsString('name="replies" value="notice" checked', $body);
             // Still the form of this template, not of a new one.
