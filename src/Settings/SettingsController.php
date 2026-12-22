@@ -71,8 +71,10 @@ final class SettingsController
             return $this->render($request, ['smtp_password' => '', 'imap_password' => ''] + $values, $errors);
         }
 
-        // Mail already in the mailbox is not read when the mailbox changes (see ReplyJob).
-        $mailboxChanged = $values['imap_host'] !== $this->settings->get('imap.host') || $values['imap_username'] !== $this->settings->get('imap.username');
+        // Mail already in the mailbox is not read when the mailbox changes (see ReplyJob). Set before the settings are
+        // saved: a cron run in between must not read the new mailbox from the old one's time.
+        $mailboxChanged = self::mailbox($values['imap_host'], $values['imap_username'], $values['smtp_username'])
+            !== self::mailbox($this->settings->get('imap.host'), $this->settings->get('imap.username'), $this->settings->get('smtp.username'));
 
         if ($mailboxChanged) {
             $this->state->set('imap.since', Time::format($this->clock->now()));
@@ -94,6 +96,15 @@ final class SettingsController
         $this->flash->put('設定を保存しました。');
 
         return $this->redirect();
+    }
+
+    /**
+     * Which mailbox these settings read, as ImapSettings::account() says it, or an empty string for none. Without a user
+     * name of its own it is the sending account's (Settings::imap()), so changing that one changes the mailbox.
+     */
+    private static function mailbox(string $host, string $username, string $sendingUsername): string
+    {
+        return $host === '' ? '' : $host . "\n" . ($username === '' ? $sendingUsername : $username);
     }
 
     /**
@@ -119,9 +130,8 @@ final class SettingsController
     {
         /** @var array{id: int, name: string, email: string} $admin */
         $admin = $request->getAttribute('admin');
-        $now = $this->clock->now();
 
-        if ($this->limit->remaining($now) <= 0) {
+        if ($this->limit->remaining($this->clock->now()) <= 0) {
             return $this->render($request, $this->current(), ['1 時間の上限に達しているため、テストメールを送れません。']);
         }
 
@@ -131,12 +141,13 @@ final class SettingsController
             try {
                 $this->sender->send($mail);
             } catch (RecipientRefused|RecipientDeferred $exception) {
-                $this->messages->record(null, 'test', $admin['email'], $mail->messageId, false, $exception->getMessage(), $now);
+                $this->messages->record(null, 'test', $admin['email'], $mail->messageId, false, $exception->getMessage(), $this->clock->now());
 
                 throw $exception;
             }
 
-            $this->messages->record(null, 'test', $admin['email'], $mail->messageId, true, '', $now);
+            // When it went, not when it was asked for: the server may take its time.
+            $this->messages->record(null, 'test', $admin['email'], $mail->messageId, true, '', $this->clock->now());
             // The account works now. With nothing to send, cron would leave the old error on the home page (and in the
             // watch mails) until the next quake.
             $this->state->set('mail.last_error', '');

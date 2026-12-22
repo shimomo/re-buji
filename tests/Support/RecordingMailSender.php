@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ReBuji\Tests\Support;
 
+use Closure;
 use Override;
 use ReBuji\Mail\AccountUnavailable;
 use ReBuji\Mail\MailLogin;
@@ -38,6 +39,13 @@ final class RecordingMailSender implements MailSender, MailLogin
     public int $logins = 0;
 
     /**
+     * Called while each mail is on its way, sent or not: lets a test have the server take its time.
+     *
+     * @var (Closure(): void)|null
+     */
+    public ?Closure $whileSending = null;
+
+    /**
      * @param array<string, 'refuse'|'defer'|'unavailable'> $failures by recipient address
      */
     public function __construct(public array $failures = [])
@@ -50,6 +58,10 @@ final class RecordingMailSender implements MailSender, MailLogin
     {
         $failure = $this->failures[$mail->to] ?? null;
         $this->attempts[] = $mail->to;
+
+        if ($this->whileSending !== null) {
+            ($this->whileSending)();
+        }
 
         if ($this->unavailable || $failure === 'unavailable') {
             throw new MailUnavailable('Connection to "smtp.example.co.jp:587" timed out.');

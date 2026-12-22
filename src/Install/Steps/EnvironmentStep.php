@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ReBuji\Install\Steps;
 
+use Closure;
 use Override;
 use ReBuji\Install\InstallContext;
 use ReBuji\Install\InstallStep;
@@ -14,6 +15,17 @@ use ReBuji\Install\StepResult;
  */
 final class EnvironmentStep implements InstallStep
 {
+    /** @var Closure(string): bool */
+    private readonly Closure $loaded;
+
+    /**
+     * @param (Closure(string): bool)|null $loaded whether PHP has the extension; null is extension_loaded()
+     */
+    public function __construct(?Closure $loaded = null)
+    {
+        $this->loaded = $loaded ?? extension_loaded(...);
+    }
+
     #[Override]
     public function key(): string
     {
@@ -57,14 +69,19 @@ final class EnvironmentStep implements InstallStep
             $problems[] = 'PHP 8.3 以上が必要です（今は ' . PHP_VERSION . '）。サーバーの管理画面で PHP の版を変えてください。';
         }
 
-        if (!extension_loaded('pdo')) {
+        if (!($this->loaded)('pdo')) {
             $problems[] = 'PHP の PDO 拡張がありません。';
-        } elseif (!extension_loaded('pdo_sqlite') && !extension_loaded('pdo_mysql')) {
+        } elseif (!($this->loaded)('pdo_sqlite') && !($this->loaded)('pdo_mysql')) {
             $problems[] = 'PHP の pdo_sqlite か pdo_mysql の拡張が必要です。';
         }
 
+        // What Composer's packages offer in its place does not read every phone's reply (ISO-2022-JP).
+        if (!($this->loaded)('mbstring')) {
+            $problems[] = 'PHP の mbstring 拡張がありません。';
+        }
+
         // symfony/http-client needs curl, or PHP's own streams with allow_url_fopen, to fetch the JMA feed.
-        if (!extension_loaded('curl') && !filter_var(ini_get('allow_url_fopen'), FILTER_VALIDATE_BOOL)) {
+        if (!($this->loaded)('curl') && !filter_var(ini_get('allow_url_fopen'), FILTER_VALIDATE_BOOL)) {
             $problems[] = '気象庁の情報を取りに行けません。PHP の curl 拡張か、allow_url_fopen を有効にしてください。';
         }
 

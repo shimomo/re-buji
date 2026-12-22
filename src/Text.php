@@ -12,12 +12,12 @@ namespace ReBuji;
 final class Text
 {
     /**
-     * Without the spaces at either end: ASCII whitespace as trim() removes it, and Unicode spaces such as the
+     * Without the spaces at either end: ASCII whitespace and NUL as trim() removes them, and Unicode spaces such as the
      * full-width space and the no-break space. Spaces inside stay.
      */
     public static function trim(string $text): string
     {
-        return preg_replace('/^[\s\p{Z}]+|[\s\p{Z}]+$/u', '', $text) ?? trim($text);
+        return preg_replace('/^[\s\p{Z}\x00]+|[\s\p{Z}\x00]+$/u', '', $text) ?? trim($text);
     }
 
     /**
