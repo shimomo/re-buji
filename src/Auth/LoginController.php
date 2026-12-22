@@ -12,6 +12,7 @@ use Psr\Http\Message\ServerRequestInterface;
 use ReBuji\Config\Environment;
 use ReBuji\Http\Session;
 use ReBuji\Http\Url;
+use ReBuji\Text;
 
 /**
  * Login and logout. A wrong password and an unknown email get the same answer. A block says so: it does not depend on
@@ -51,9 +52,10 @@ final class LoginController
     public function login(ServerRequestInterface $request): ResponseInterface
     {
         $body = $request->getParsedBody();
-        $email = is_array($body) && isset($body['email']) && is_string($body['email']) ? trim($body['email']) : '';
-        $password = is_array($body) && isset($body['password']) && is_string($body['password']) ? $body['password'] : '';
-        $ip = self::text($request->getServerParams()['REMOTE_ADDR'] ?? '');
+        $body = is_array($body) ? $body : [];
+        $email = trim(Text::of($body['email'] ?? null));
+        $password = Text::of($body['password'] ?? null);
+        $ip = Text::of($request->getServerParams()['REMOTE_ADDR'] ?? '');
         $now = $this->clock->now();
 
         // Not recorded, so retrying during a block does not move its end.
@@ -89,11 +91,6 @@ final class LoginController
         $this->session->regenerate();
 
         return $this->redirect('/login');
-    }
-
-    private static function text(mixed $value): string
-    {
-        return is_string($value) ? $value : '';
     }
 
     private function render(string $email, ?string $error): ResponseInterface

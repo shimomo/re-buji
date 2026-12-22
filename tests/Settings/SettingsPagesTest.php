@@ -329,6 +329,20 @@ final class SettingsPagesTest extends TestCase
     }
 
     #[Test]
+    public function keepsTheMailSubjectOnOneLine(): void
+    {
+        [$app, $container, $root] = self::loggedIn(new RecordingMailSender());
+
+        try {
+            $app->handle(TestApp::request('POST', '/settings', ['mail_subject' => " 地震が\r\nありました\n（{地震}） "] + self::form() + TestApp::csrf($container)));
+
+            $this->assertSame('地震がありました（{地震}）', self::settings($container)->get('mail.subject'));
+        } finally {
+            TemporaryDirectory::remove($root);
+        }
+    }
+
+    #[Test]
     public function savesTheImapAccount(): void
     {
         [$app, $container, $root] = self::loggedIn(new RecordingMailSender());

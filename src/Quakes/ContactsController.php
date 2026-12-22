@@ -11,6 +11,7 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use ReBuji\Http\Flash;
 use ReBuji\Http\Url;
+use ReBuji\Text;
 use Slim\Exception\HttpNotFoundException;
 
 /**
@@ -74,8 +75,8 @@ final class ContactsController
         $body = $request->getParsedBody();
         $body = is_array($body) ? $body : [];
         $from = self::from($body);
-        $answer = self::text($body['answer'] ?? null);
-        $note = trim(str_replace("\r\n", "\n", self::text($body['note'] ?? null)));
+        $answer = Text::of($body['answer'] ?? null);
+        $note = trim(str_replace("\r\n", "\n", Text::of($body['note'] ?? null)));
         $errors = [];
 
         if ($quake?->isAnnouncement() === true) {
@@ -198,11 +199,6 @@ final class ContactsController
     private static function from(mixed $input): string
     {
         return is_array($input) && ($input['from'] ?? null) === 'home' ? 'home' : '';
-    }
-
-    private static function text(mixed $value): string
-    {
-        return is_string($value) ? $value : '';
     }
 
     private static function adminName(ServerRequestInterface $request): string

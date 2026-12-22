@@ -10,6 +10,7 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use ReBuji\Http\Flash;
 use ReBuji\Http\Url;
+use ReBuji\Text;
 use Slim\Exception\HttpNotFoundException;
 
 /**
@@ -183,24 +184,24 @@ final class EmployeesController
     {
         $body = $request->getParsedBody();
         $body = is_array($body) ? $body : [];
-        $emails = array_map(self::text(...), self::list($body['emails'] ?? null));
+        $emails = array_map(Text::of(...), self::list($body['emails'] ?? null));
         $cities = array_map(static function (mixed $row): array {
             $fields = is_array($row) ? $row : [];
 
             return [
-                'code' => self::text($fields['code'] ?? null),
-                'label' => self::text($fields['label'] ?? null),
-                'prefecture' => self::text($fields['prefecture'] ?? null),
+                'code' => Text::of($fields['code'] ?? null),
+                'label' => Text::of($fields['label'] ?? null),
+                'prefecture' => Text::of($fields['prefecture'] ?? null),
             ];
         }, self::list($body['cities'] ?? null));
 
         return EmployeeInput::from(
-            self::text($body['name'] ?? null),
-            self::text($body['department'] ?? null),
+            Text::of($body['name'] ?? null),
+            Text::of($body['department'] ?? null),
             $emails,
             $cities,
-            self::text($body['memo'] ?? null),
-            self::text($body['active'] ?? null) === '1',
+            Text::of($body['memo'] ?? null),
+            Text::of($body['active'] ?? null) === '1',
         );
     }
 
@@ -210,11 +211,6 @@ final class EmployeesController
     private static function list(mixed $value): array
     {
         return is_array($value) ? array_values($value) : [];
-    }
-
-    private static function text(mixed $value): string
-    {
-        return is_string($value) ? $value : '';
     }
 
     /**

@@ -6,6 +6,7 @@ namespace ReBuji\Feed;
 
 use DateTimeImmutable;
 use ReBuji\SystemState;
+use ReBuji\Text;
 use ReBuji\Time;
 
 /**
@@ -72,11 +73,11 @@ final class FailedTelegrams
     public function entries(): array
     {
         return array_map(static fn(array $entry): array => [
-            'kind' => self::text($entry['kind'] ?? null),
-            'title' => self::text($entry['title'] ?? null),
-            'url' => self::text($entry['url'] ?? null),
-            'reason' => self::text($entry['reason'] ?? null),
-            'at' => self::text($entry['at'] ?? null),
+            'kind' => Text::of($entry['kind'] ?? null),
+            'title' => Text::of($entry['title'] ?? null),
+            'url' => Text::of($entry['url'] ?? null),
+            'reason' => Text::of($entry['reason'] ?? null),
+            'at' => Text::of($entry['at'] ?? null),
         ], self::entriesIn(json_decode((string) $this->state->get(self::STATE), true)));
     }
 
@@ -94,10 +95,5 @@ final class FailedTelegrams
     private static function entriesIn(mixed $value): array
     {
         return is_array($value) ? array_values(array_filter($value, 'is_array')) : [];
-    }
-
-    private static function text(mixed $value): string
-    {
-        return is_string($value) ? $value : '';
     }
 }

@@ -25,10 +25,11 @@ final class ReplyMatcherTest extends TestCase
         $world->sender()->sendFirstContacts();
         $mail = IncomingMail::parse(MailFixtures::reply('person1@example.com', '無事です', null, 'こんにちは'));
 
-        $world->clock->advance('+6 days');
+        // Exactly a week is still within it.
+        $world->clock->advance('+7 days');
         $this->assertEquals(new ReplyMatch($contact, 'sender'), $world->matcher()->match($mail));
 
-        $world->clock->advance('+2 days');
+        $world->clock->advance('+1 second');
         $this->assertNull($world->matcher()->match($mail));
     }
 
@@ -116,8 +117,8 @@ final class ReplyMatcherTest extends TestCase
         $world->sender()->sendFirstContacts();
         $this->assertNull($world->matcher()->match(self::senderOnly()));
 
-        // A week after the notice, only the quake is open.
-        $world->clock->advance('+7 days');
+        // A week and five minutes after the notice, only the quake, sent ten minutes after it, is open.
+        $world->clock->advance('+6 days 23 hours 55 minutes');
         $this->assertEquals(new ReplyMatch($quake, 'sender'), $world->matcher()->match(self::senderOnly()));
     }
 
@@ -147,6 +148,37 @@ final class ReplyMatcherTest extends TestCase
         $world->sender()->sendFirstContacts();
 
         $this->assertEquals(new ReplyMatch($asking, 'sender'), $world->matcher()->match(self::senderOnly()));
+    }
+
+    #[Test]
+    public function matchesTheLatestOfAQuakeAndADrill(): void
+    {
+        $world = self::world();
+        $person = $world->person('山田 花子', '2221300');
+        $world->contact($person);
+        $world->sender()->sendFirstContacts();
+        $world->clock->advance('+10 minutes');
+        $drill = $world->contact($person, 0, quake: $world->earthquakes->createDrill($world->clock->now()));
+        $world->sender()->sendFirstContacts();
+
+        // Both ask whether the person is safe: only an announcement beside them leaves it open.
+        $this->assertEquals(new ReplyMatch($drill, 'sender'), $world->matcher()->match(self::senderOnly()));
+    }
+
+    #[Test]
+    public function matchesAQuakeOnceTheAnnouncementWasAnswered(): void
+    {
+        $world = self::world();
+        $person = $world->person('山田 花子', '2221300');
+        $quake = $world->contact($person);
+        $world->sender()->sendFirstContacts();
+        $world->clock->advance('+10 minutes');
+        $asking = $world->contact($person, 0, quake: $world->earthquakes->createAnnouncement('明日の出社について', "{名前} さん\n", true, $world->clock->now()));
+        $world->sender()->sendFirstContacts();
+        $world->notifications->recordAnswer($asking, Notification::NEEDS_CHECK, 'mail', null, null, $world->clock->now());
+
+        // One that asks for replies closes with its reply, unlike a notice.
+        $this->assertEquals(new ReplyMatch($quake, 'sender'), $world->matcher()->match(self::senderOnly()));
     }
 
     private static function notice(QuakeWorld $world): int

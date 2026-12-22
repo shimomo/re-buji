@@ -153,6 +153,12 @@ final class AnnouncementSendPagesTest extends TestCase
             $this->assertStringContainsString('送る相手を選んでください。', $nobody);
             $this->assertStringContainsString('name="subject"', $nobody);
 
+            $employees = $container->get(EmployeeRepository::class);
+            assert($employees instanceof EmployeeRepository);
+            $employees->create(new EmployeeInput('無所属 四郎', '', ['shiro@example.com'], [new EmployeeCity('1310100', '')], '', true));
+            $blank = (string) $app->handle(self::post($container, '/announcements/confirm', self::NOTICE + ['departments' => ['']]))->getBody();
+            $this->assertStringContainsString('送る相手を選んでください。', $blank);
+
             $nobodyThere = (string) $app->handle(self::post($container, '/announcements/confirm', self::NOTICE + ['departments' => ['大阪支店']]))->getBody();
             $this->assertStringContainsString('選んだ条件に当たる人がいません。', $nobodyThere);
 
@@ -290,6 +296,132 @@ final class AnnouncementSendPagesTest extends TestCase
             $page = (string) $app->handle(self::post($container, '/announcements/confirm', self::NOTICE + ['everyone' => '1']))->getBody();
 
             $this->assertStringContainsString('上限を超える分は、時間をかけて順に送ります。', $page);
+        } finally {
+            TemporaryDirectory::remove($root);
+        }
+    }
+
+    #[Test]
+    public function saysWhenNobodyCanBeSentTo(): void
+    {
+        [$app, $container, $root] = TestApp::installed([ClockInterface::class => new FrozenClock()]);
+
+        try {
+            TestApp::logIn($app, $container);
+            $employees = $container->get(EmployeeRepository::class);
+            assert($employees instanceof EmployeeRepository);
+            $employees->create(new EmployeeInput('停止 三郎', '本社', ['saburo@example.com'], [new EmployeeCity('1310100', '')], '', false));
+
+            $page = (string) $app->handle(TestApp::request('GET', '/announcements/new'))->getBody();
+
+            $this->assertStringContainsString('送れる従業員がいません。<a href="/employees/new">従業員を追加する</a>', $page);
+            $this->assertStringNotContainsString('action="/announcements/confirm"', $page);
+        } finally {
+            TemporaryDirectory::remove($root);
+        }
+    }
+
+    #[Test]
+    public function sendsWhereNobodyHasADepartment(): void
+    {
+        [$app, $container, $root] = TestApp::installed([ClockInterface::class => new FrozenClock()]);
+
+        try {
+            TestApp::logIn($app, $container);
+            $employees = $container->get(EmployeeRepository::class);
+            assert($employees instanceof EmployeeRepository);
+            $one = $employees->create(new EmployeeInput('山田 花子', '', ['hanako@example.com'], [new EmployeeCity('2221300', '')], '', true));
+            $employees->create(new EmployeeInput('佐藤 一郎', '', ['ichiro@example.com'], [new EmployeeCity('1310100', '')], '', true));
+
+            $everyone = (string) $app->handle(self::post($container, '/announcements/confirm', self::NOTICE + ['everyone' => '1']))->getBody();
+            $this->assertStringContainsString('送る相手：2 人', $everyone);
+
+            $picked = (string) $app->handle(self::post($container, '/announcements/confirm', self::NOTICE + ['employees' => [(string) $one]]))->getBody();
+            $this->assertStringContainsString('送る相手：1 人', $picked);
+            $this->assertStringContainsString('山田 花子', $picked);
+        } finally {
+            TemporaryDirectory::remove($root);
+        }
+    }
+
+    #[Test]
+    public function opensBlankForATemplateThatIsGone(): void
+    {
+        [$app, $container, $root] = TestApp::installed([ClockInterface::class => new FrozenClock()]);
+
+        try {
+            TestApp::logIn($app, $container);
+            self::people($container);
+
+            foreach (['999', 'x', '-1'] as $template) {
+                $response = $app->handle(TestApp::request('GET', '/announcements/new')->withQueryParams(['template' => $template]));
+
+                $this->assertSame(200, $response->getStatusCode(), $template);
+                $this->assertStringContainsString('name="subject" value=""', (string) $response->getBody(), $template);
+            }
+        } finally {
+            TemporaryDirectory::remove($root);
+        }
+    }
+
+    #[Test]
+    public function picksByMunicipality(): void
+    {
+        [$app, $container, $root] = TestApp::installed([ClockInterface::class => new FrozenClock()]);
+
+        try {
+            TestApp::logIn($app, $container);
+            self::people($container);
+            $employees = $container->get(EmployeeRepository::class);
+            assert($employees instanceof EmployeeRepository);
+            // In the same prefecture, but not in the municipality picked.
+            $employees->create(new EmployeeInput('高橋 五郎', '本社', ['goro@example.com'], [new EmployeeCity('1310200', '')], '', true));
+
+            $page = (string) $app->handle(self::post($container, '/announcements/confirm', self::NOTICE + ['cities' => ['1310100']]))->getBody();
+
+            $this->assertStringContainsString('送る相手：2 人', $page);
+            $this->assertStringContainsString('佐藤 一郎', $page);
+            $this->assertStringContainsString('鈴木 二郎', $page);
+            $this->assertStringNotContainsString('山田 花子', $page);
+            $this->assertSame(['1310100'], self::hiddenFields($page)['cities'] ?? null);
+        } finally {
+            TemporaryDirectory::remove($root);
+        }
+    }
+
+    #[Test]
+    public function sendsNothingWithoutTheMarkOfTheConfirmPage(): void
+    {
+        [$app, $container, $root] = TestApp::installed([ClockInterface::class => new FrozenClock()]);
+
+        try {
+            TestApp::logIn($app, $container);
+            self::people($container);
+            $records = new QuakeRecords($container);
+            $fields = self::NOTICE + ['everyone' => '1'];
+            $refused = function (array $mark) use ($app, $container, $records, $fields): void {
+                /** @var array<string, mixed> $mark */
+                // Each try must say so itself: the last one's words stay until a page shows them.
+                TestApp::session($container)->remove('flash');
+                $response = $app->handle(self::post($container, '/announcements', $fields + $mark));
+
+                $this->assertSame('/announcements', $response->getHeaderLine('Location'));
+                $this->assertSame('この連絡はもう送ったか、確かめる画面が古くなっています。連絡の一覧を確かめてください。', TestApp::session($container)->get('flash'));
+                $this->assertSame([], $records->earthquakes->announcementSummaries());
+            };
+
+            // Before any confirm page, an empty mark is not the mark that was never given.
+            $refused(['nonce' => '']);
+
+            $nonce = self::nonce((string) $app->handle(self::post($container, '/announcements/confirm', $fields))->getBody());
+            $refused([]);
+            $refused(['nonce' => '']);
+            $refused(['nonce' => str_repeat('0', 32)]);
+            $refused(['nonce' => [$nonce]]);
+
+            // None of them used the mark up.
+            $app->handle(self::post($container, '/announcements', $fields + ['nonce' => $nonce]));
+            $this->assertCount(1, $records->earthquakes->announcementSummaries());
         } finally {
             TemporaryDirectory::remove($root);
         }

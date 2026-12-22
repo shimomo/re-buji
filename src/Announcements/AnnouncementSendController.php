@@ -20,6 +20,7 @@ use ReBuji\Quakes\EarthquakeRepository;
 use ReBuji\Quakes\Notification;
 use ReBuji\Quakes\NotificationRepository;
 use ReBuji\Settings\Settings;
+use ReBuji\Text;
 
 /**
  * Writing an announcement, picking who gets it, checking it on its own page and sending it once (manual-contact
@@ -53,7 +54,7 @@ final class AnnouncementSendController
 
     public function create(ServerRequestInterface $request): ResponseInterface
     {
-        $id = AnnouncementDraft::text($request->getQueryParams()['template'] ?? null);
+        $id = Text::of($request->getQueryParams()['template'] ?? null);
         $template = ctype_digit($id) ? $this->templates->find((int) $id) : null;
         $draft = $template === null
             ? new AnnouncementDraft('', '', true)

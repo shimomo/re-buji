@@ -42,7 +42,7 @@ final readonly class RecipientChoice
             self::strings($input['departments'] ?? null),
             self::strings($input['prefectures'] ?? null),
             self::strings($input['cities'] ?? null),
-            array_map(intval(...), self::strings($input['employees'] ?? null)),
+            array_map(intval(...), array_values(array_filter(self::strings($input['employees'] ?? null), ctype_digit(...)))),
         );
     }
 
@@ -141,10 +141,13 @@ final readonly class RecipientChoice
     }
 
     /**
+     * The values checked in a group of the form. An empty one, which the form never sends, would pick everyone without a
+     * department.
+     *
      * @return list<string>
      */
     private static function strings(mixed $value): array
     {
-        return is_array($value) ? array_values(array_filter($value, 'is_string')) : [];
+        return is_array($value) ? array_values(array_filter($value, static fn(mixed $item): bool => is_string($item) && $item !== '')) : [];
     }
 }

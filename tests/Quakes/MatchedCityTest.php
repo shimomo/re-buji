@@ -78,6 +78,15 @@ final class MatchedCityTest extends TestCase
         $this->assertFalse($raised[0]->notYetReceived);
     }
 
+    #[Test]
+    public function putsEveryIntensityAheadOfAnAnnouncement(): void
+    {
+        // An announcement's contacts have priority 0, and the strongest priority is sent first.
+        foreach (SeismicIntensity::cases() as $intensity) {
+            $this->assertGreaterThan(0, self::city('2221300', $intensity->value, MatchedCity::BASIS_CITY)->priority(), $intensity->name);
+        }
+    }
+
     private static function city(string $code, ?string $intensity, string $basis, bool $notYetReceived = false): MatchedCity
     {
         return new MatchedCity($code, '自宅', $code, $intensity, $notYetReceived, $basis);
