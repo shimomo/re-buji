@@ -118,30 +118,26 @@ final class PhpVersionTest extends TestCase
     }
 
     /**
-     * PHP's own web server on $directory, and its address. Given port 0, PHP 8.3 does not say which port it took, so a
-     * free one is looked up first; when another process takes it in between, another one is tried.
+     * PHP's own web server on $directory, on a port it finds free, and its address.
      *
      * @return array{resource, string}
      */
     private static function serve(string $directory): array
     {
-        for ($try = 0; $try < 5; $try++) {
-            $free = stream_socket_server('tcp://127.0.0.1:0');
-            assert(is_resource($free));
-            $address = (string) stream_socket_get_name($free, false);
-            fclose($free);
-            $server = proc_open([PHP_BINARY, '-S', $address, '-t', $directory], [1 => ['file', '/dev/null', 'w'], 2 => ['pipe', 'w']], $pipes);
-            assert(is_resource($server));
-            $said = (string) fgets($pipes[2]);
+        $server = proc_open([PHP_BINARY, '-S', '127.0.0.1:0', '-t', $directory], [1 => ['file', '/dev/null', 'w'], 2 => ['pipe', 'w']], $pipes);
+        assert(is_resource($server));
+        $said = '';
 
-            // It listens before it says so.
-            if (str_contains($said, '(http://' . $address . ') started')) {
-                return [$server, $address];
+        // It names the port in the line that says it has started. A php.ini may have PHP warn of something before that.
+        while (($line = fgets($pipes[2])) !== false) {
+            $said .= $line;
+
+            if (preg_match('#\(http://(127\.0\.0\.1:[1-9][0-9]*)\) started#', $line, $address) === 1) {
+                return [$server, $address[1]];
             }
-
-            proc_terminate($server);
-            proc_close($server);
         }
+
+        proc_close($server);
 
         throw new RuntimeException('PHP\'s web server did not start: ' . $said);
     }
