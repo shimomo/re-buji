@@ -204,9 +204,7 @@ final class ConsoleExposure
             $io->line('  ' . $url);
         }
 
-        $answer = strtolower(trim($io->ask('どれも 403 か 404 になりましたか？ [y/N] ')));
-
-        if ($answer === 'y' || $answer === 'yes') {
+        if ($io->confirm('どれも 403 か 404 になりましたか？')) {
             $io->line('✓ ブラウザで確かめました');
 
             return true;

@@ -6,16 +6,14 @@ namespace ReBuji\Install\Steps;
 
 use Override;
 use Psr\Clock\ClockInterface;
-use ReBuji\Database\Database;
 use ReBuji\Install\InstallContext;
 use ReBuji\Install\InstallStep;
 use ReBuji\Install\SetupReplyFinder;
+use ReBuji\Install\SetupTestMail;
 use ReBuji\Install\StepResult;
 use ReBuji\Mail\Imap\Mailbox;
 use ReBuji\Mail\Imap\MailboxUnavailable;
-use ReBuji\SystemState;
 use ReBuji\Text;
-use ReBuji\Time;
 
 /**
  * Design 6.3, 3: setup finishes only once the reply to the test mail has been read from the mailbox.
@@ -56,15 +54,12 @@ final class ReplyStep implements InstallStep
     #[Override]
     public function submit(InstallContext $context, array $input): StepResult
     {
-        $draft = $context->draft();
-        $messageId = Text::of($draft['mail.test_message_id'] ?? null);
-        $number = Text::of($draft['mail.test_number'] ?? null);
-        $since = (string) (new SystemState(Database::fromConfig($context->config(), $context->paths), $this->clock))->get('imap.since');
+        $sent = SetupTestMail::of($context, $this->clock);
         $mailbox = $context->container->get(Mailbox::class);
         assert($mailbox instanceof Mailbox);
 
         try {
-            if ((new SetupReplyFinder($mailbox))->find($since === '' ? $this->clock->now() : Time::parse($since), $messageId, $number)) {
+            if ((new SetupReplyFinder($mailbox))->find($sent->since, $sent->messageId, $sent->number)) {
                 return StepResult::done();
             }
         } catch (MailboxUnavailable $exception) {

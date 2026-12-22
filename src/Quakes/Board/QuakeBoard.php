@@ -139,6 +139,9 @@ final class QuakeBoard
             [$text, $group] = $reason($answering, $now, $nextSlot);
             $received = $replies[$answering->id] ?? [];
             [$words, $autoReplies] = self::words($received);
+            $note = $answering->proxyNote ?? '';
+            // Once the person's own reply decides, the admin's earlier record is no longer what stands.
+            $byAdmin = $answering->answerSource === 'proxy';
             $wroteBack = $answering->answerSource === 'mail' || in_array(IncomingMail::REPLY, array_column($received, 'kind'), true);
             $rows[] = [$contact, $answering, new BoardRow(
                 $answering->id,
@@ -147,13 +150,13 @@ final class QuakeBoard
                 self::places($contact->cities),
                 $text,
                 $answering->repliedAt === null ? null : self::time($answering->repliedAt),
-                $answering->proxyNote === null || $answering->proxyNote === '' ? $words : [...$words, $answering->proxyNote],
-                // Once the person's own reply decides, the admin's earlier record is no longer what stands.
-                $answering->answerSource === 'proxy' && $answering->answeredBy !== null ? $answering->answeredBy . ' さんが代理で記録' : null,
+                $note === '' || !$byAdmin ? $words : [...$words, $note],
+                $byAdmin && $answering->answeredBy !== null ? $answering->answeredBy . ' さんが代理で記録' : null,
                 $foldedInto,
                 $autoReplies,
                 $wroteBack,
                 $wroteBack && $words === [],
+                $note === '' || $byAdmin ? null : ($answering->answeredBy ?? '管理者') . ' さんが代理で残したメモ：「' . $note . '」',
             ), $group];
         }
 

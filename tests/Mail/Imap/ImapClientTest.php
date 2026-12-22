@@ -127,6 +127,24 @@ final class ImapClientTest extends TestCase
     }
 
     #[Test]
+    public function searchesASubjectThatSaysUnseen(): void
+    {
+        [$dir, $server] = self::answerMailbox();
+
+        try {
+            file_put_contents($dir . '/3.eml', "Subject: Re: [Re:無事 の確認 #UNSEEN01]\r\n\r\nbody 3\r\n");
+            $client = new ImapClient(self::settings($server->port()));
+            $client->open();
+
+            // Within the quotes it is text to find, not the search for unread mail (which would give 2 and 3).
+            $this->assertSame([3], $client->answersSince(new DateTimeImmutable(self::SINCE), '', '#UNSEEN01'));
+        } finally {
+            $server->stop();
+            TemporaryDirectory::remove($dir);
+        }
+    }
+
+    #[Test]
     public function quotesTheLogIn(): void
     {
         [$dir, $server] = self::mailbox(0);

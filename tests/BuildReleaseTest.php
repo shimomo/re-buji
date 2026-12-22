@@ -7,6 +7,7 @@ namespace ReBuji\Tests;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use ReBuji\Tests\Support\TemporaryDirectory;
+use ReBuji\Tests\Support\WarningPhp;
 use ReBuji\Version;
 use ZipArchive;
 
@@ -28,6 +29,22 @@ final class BuildReleaseTest extends TestCase
         // The script reads the committed version, which may differ from this working tree's.
         $this->assertMatchesRegularExpression('/^src\/Version\.php says \S+, not 9\.9\.9;/m', implode("\n", array_map(strval(...), $output)));
         $this->assertFileDoesNotExist(dirname(__DIR__) . '/build/re-buji-9.9.9.zip');
+    }
+
+    #[Test]
+    public function readsTheVersionWithAPhpThatPrintsStartupWarnings(): void
+    {
+        $bin = TemporaryDirectory::create();
+
+        try {
+            WarningPhp::write($bin . '/php');
+            exec('env PATH=' . escapeshellarg($bin . ':' . (string) getenv('PATH')) . ' ' . escapeshellarg(dirname(__DIR__) . '/bin/build-release.sh') . ' 9.9.9 2>&1', $output, $status);
+
+            $this->assertSame(1, $status);
+            $this->assertMatchesRegularExpression('/^src\/Version\.php says \d+\.\d+\.\d+, not 9\.9\.9;/m', implode("\n", array_map(strval(...), $output)));
+        } finally {
+            TemporaryDirectory::remove($bin);
+        }
     }
 
     #[Test]

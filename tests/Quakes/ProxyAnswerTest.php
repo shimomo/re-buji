@@ -114,7 +114,7 @@ final class ProxyAnswerTest extends TestCase
             $safe = $records->contact($quake, Notification::SENT);
             $at = new DateTimeImmutable('2026-11-05T03:20:00Z');
             $records->notifications->recordAnswer($toCheck, Notification::NEEDS_CHECK, 'proxy', '安否 太郎', '足をけが', $at);
-            $records->notifications->recordAnswer($safe, Notification::SAFE, 'proxy', '安否 太郎', null, $at);
+            $records->notifications->recordAnswer($safe, Notification::SAFE, 'proxy', '安否 太郎', "電話で<無事>を確認\n昼まで自宅", $at);
 
             // An empty reply leaves the admin's 要確認; words in a reply decide over the admin's 無事.
             $records->notifications->recordAnswer($toCheck, Notification::SAFE, 'mail', null, null, $at);
@@ -124,6 +124,10 @@ final class ProxyAnswerTest extends TestCase
             $this->assertStringContainsString('今の記録：要確認（本人のメール）', self::proxyForm($app, $safe));
             $page = (string) $app->handle(TestApp::request('GET', '/earthquakes/' . $quake))->getBody();
             $this->assertSame(1, substr_count($page, '安否 太郎 さんが代理で記録'));
+            // The note of the record that no longer stands says whose it is, and is not among the person's words.
+            $this->assertStringContainsString('<p class="person-body muted">安否 太郎 さんが代理で残したメモ：「電話で&lt;無事&gt;を確認<br />' . "\n" . '昼まで自宅」</p>', $page);
+            $this->assertSame(1, substr_count($page, '電話で&lt;無事&gt;を確認'));
+            $this->assertStringContainsString('<p class="person-body">「足をけが」</p>', $page);
         } finally {
             TemporaryDirectory::remove($root);
         }

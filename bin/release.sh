@@ -6,8 +6,8 @@
 #   check    makes sure main is clean, pushed and carries VERSION, and that tag vVERSION is new; then builds
 #            build/re-buji-VERSION.zip. Nothing leaves this machine.
 #   publish  does the same checks and build, then makes the signed tag vVERSION, pushes it, and creates the GitHub
-#            release with the zip, bin/install.sh and NOTES_FILE. `gh release create --verify-tag` refuses to make a tag of its own,
-#            so every release tag is a signed, annotated one.
+#            release with the zip, bin/install.sh and NOTES_FILE. `gh release create --verify-tag` refuses to make a
+#            tag of its own, so every release tag is a signed, annotated one.
 
 set -eu
 
@@ -60,7 +60,8 @@ git -C "$root" fetch -q origin main
 [ "$(git -C "$root" rev-parse HEAD)" = "$(git -C "$root" rev-parse origin/main)" ] \
     || fail "main is not the same as origin/main; pull or push first"
 
-code=$(php -r 'require $argv[1]; echo ReBuji\Version::CURRENT;' "$root/src/Version.php")
+# Startup warnings of php, if any, go to stderr and not into what is read.
+code=$(php -d display_errors=stderr -r 'require $argv[1]; echo ReBuji\Version::CURRENT;' "$root/src/Version.php")
 [ "$code" = "$version" ] || fail "src/Version.php says $code, not $version; change it in a pull request first"
 
 if git -C "$root" rev-parse -q --verify "refs/tags/$tag" > /dev/null \

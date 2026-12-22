@@ -55,6 +55,8 @@ final class QuakeBoardPageTest extends TestCase
             $this->assertStringContainsString('/contacts/' . $check . '/check', $page);
             $this->assertStringContainsString('<span class="tile-n">3</span><span class="tile-label">対象</span>', $page);
             $this->assertStringContainsString('<span class="tile-n">1</span><span class="tile-label">返信なし</span>', $page);
+            // Nobody left a note.
+            $this->assertStringNotContainsString('さんが代理で残したメモ', $page);
         } finally {
             TemporaryDirectory::remove($root);
         }

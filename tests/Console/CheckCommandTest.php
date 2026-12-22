@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace ReBuji\Tests\Console;
 
 use Closure;
-use DateTimeImmutable;
-use Override;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psr\Clock\ClockInterface;
@@ -22,13 +20,12 @@ use ReBuji\Database\Database;
 use ReBuji\Database\Migrations;
 use ReBuji\Database\Migrator;
 use ReBuji\Mail\Imap\Mailbox;
-use ReBuji\Mail\Imap\RawMail;
 use ReBuji\Mail\MailSender;
 use ReBuji\Paths;
 use ReBuji\SystemState;
+use ReBuji\Tests\Support\AnsweringMailbox;
 use ReBuji\Tests\Support\FakeMailbox;
 use ReBuji\Tests\Support\FrozenClock;
-use ReBuji\Tests\Support\MailFixtures;
 use ReBuji\Tests\Support\RecordingMailSender;
 use ReBuji\Tests\Support\TemporaryDirectory;
 
@@ -45,7 +42,7 @@ final class CheckCommandTest extends TestCase
         try {
             $sender = new RecordingMailSender();
             $mailbox = new FakeMailbox();
-            [$code, $io] = $this->check($root, ['--wait-reply', '--timeout=10'], $sender, $this->answering($mailbox, $sender), true);
+            [$code, $io] = $this->check($root, ['--wait-reply', '--timeout=10'], $sender, new AnsweringMailbox($sender, $mailbox), true);
 
             $this->assertSame(0, $code);
             $this->assertSame(5, substr_count($io->output(), '✓ '));
@@ -301,49 +298,6 @@ final class CheckCommandTest extends TestCase
         } finally {
             TemporaryDirectory::remove($root);
         }
-    }
-
-    /**
-     * A mailbox that holds a reply to whatever was sent: the Message-ID is only known once the mail has gone out.
-     */
-    private function answering(FakeMailbox $inner, RecordingMailSender $sender): Mailbox
-    {
-        return new class ($inner, $sender) implements Mailbox {
-            private int $answered = 0;
-
-            public function __construct(private readonly FakeMailbox $inner, private readonly RecordingMailSender $sender)
-            {
-                //
-            }
-
-            #[Override]
-            public function unseen(DateTimeImmutable $since, int $limit): iterable
-            {
-                foreach (array_slice($this->sender->sent, $this->answered) as $mail) {
-                    $this->inner->add(MailFixtures::reply('admin@example.jp', '', $mail->messageId));
-                    $this->answered++;
-                }
-
-                return $this->inner->unseen($since, $limit);
-            }
-
-            #[Override]
-            public function answersTo(DateTimeImmutable $since, string $messageId, string $token, int $limit): iterable
-            {
-                foreach (array_slice($this->sender->sent, $this->answered) as $mail) {
-                    $this->inner->add(MailFixtures::reply('admin@example.jp', '', $mail->messageId));
-                    $this->answered++;
-                }
-
-                return $this->inner->answersTo($since, $messageId, $token, $limit);
-            }
-
-            #[Override]
-            public function markSeen(RawMail $mail): void
-            {
-                $this->inner->markSeen($mail);
-            }
-        };
     }
 
     /**

@@ -7,12 +7,14 @@ namespace ReBuji\Tests;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use ReBuji\Tests\Support\TemporaryDirectory;
+use ReBuji\Tests\Support\WarningPhp;
 use ZipArchive;
 
 /**
  * bin/install.sh is what a user downloads alone and runs in an SSH session. Every case runs it with Linux's sh (dash) in
  * an empty environment and a throwaway HOME whose name holds a space; nothing here reaches GitHub, and the zips are
- * built here. The copy's bin/console is a stub that prints the arguments it was handed.
+ * built here. The copy's bin/console is a stub that prints the arguments it was handed. What runs is a copy of the script
+ * that looks for the hosts' php below the temporary directory, so the ones this machine has decide nothing.
  *
  * @author shimomo
  */
@@ -89,6 +91,36 @@ final class InstallScriptTest extends TestCase
     }
 
     #[Test]
+    public function refusesPlacesInsideEachOtherWhenBothParentsAreThere(): void
+    {
+        $this->inHome(function (string $tmp, string $home): void {
+            mkdir($home . '/www');
+
+            foreach ([['www', 'www/anpi'], ['www/re-buji', 'www'], ['www/anpi', 'www/anpi']] as [$root, $public]) {
+                [$status, $output] = $this->install($home, ['--root', $home . '/' . $root, '--public', $home . '/' . $public]);
+
+                $this->assertSame(1, $status, $output);
+                $this->assertStringContainsString('--root（' . $home . '/' . $root . '）と --public（' . $home . '/' . $public . '）が重なっています。別の場所にしてください。', $output);
+            }
+
+            $this->assertSame(['.', '..'], self::names($home . '/www'));
+        });
+    }
+
+    #[Test]
+    public function explainsHowToRunItWhenAnArgumentIsWrong(): void
+    {
+        $this->inHome(function (string $tmp, string $home): void {
+            foreach ([['--root'], ['--public'], ['--url'], ['--config'], ['--version'], ['--zip'], ['--force'], ['re-buji'], ['-h'], ['--help']] as $arguments) {
+                [$status, $output] = $this->install($home, $arguments);
+
+                $this->assertSame(2, $status, $output);
+                $this->assertSame('使い方：sh install.sh [--public DIR] [--root DIR] [--url URL] [--config FILE] [--version X.Y.Z] [--zip FILE]', $output);
+            }
+        });
+    }
+
+    #[Test]
     public function refusesAMissingParentAndAMissingConfig(): void
     {
         $this->inHome(function (string $tmp, string $home): void {
@@ -127,25 +159,46 @@ final class InstallScriptTest extends TestCase
     #[Test]
     public function saysWhyWhenNoPhpIsFound(): void
     {
-        // The script also looks in the places the hosts' manuals name; a machine that has one of them cannot show this.
-        foreach (['/usr/bin/php8.3', '/usr/bin/php8.4', '/usr/bin/php8.5', '/opt/alt/php83/usr/bin/php', '/opt/alt/php84/usr/bin/php', '/opt/alt/php85/usr/bin/php'] as $place) {
-            if (is_executable($place)) {
-                $this->markTestSkipped($place . ' exists on this machine');
-            }
-        }
-
-        if (glob('/usr/local/php/*/bin/php') !== [] && glob('/usr/local/php/*/bin/php') !== false) {
-            $this->markTestSkipped('/usr/local/php exists on this machine');
-        }
-
         $this->inHome(function (string $tmp, string $home): void {
             mkdir($tmp . '/empty-bin');
             symlink('/bin/sh', $tmp . '/empty-bin/sh');
 
-            [$status, $output] = $this->install($home, ['--root', $home . '/re-buji'], [], false, $tmp . '/empty-bin');
+            [$status, $output] = $this->install($home, ['--root', $home . '/re-buji'], ['PHP' => null, 'PATH' => $tmp . '/empty-bin']);
 
             $this->assertSame(1, $status, $output);
-            $this->assertStringContainsString('8.3 以上のコマンドラインの php が見つかりません。env PHP=/path/to/php sh install.sh', $output);
+            // Nothing after it: it stops there.
+            $this->assertSame('8.3 以上のコマンドラインの php が見つかりません。env PHP=/path/to/php sh install.sh … のように、php を渡してください。', $output);
+        });
+    }
+
+    #[Test]
+    public function picksTheNewestPhpWhereTheHostsKeepThem(): void
+    {
+        $this->inHome(function (string $tmp, string $home): void {
+            self::copyOfRelease($home . '/re-buji');
+            // The one on PATH is asked first, but a newer one kept elsewhere wins; one that is too old says nothing, and
+            // an older one asked after the newest does not take its place.
+            self::phpThatSaysItIs('80301', $tmp . '/bin/php');
+            self::phpThatSaysItIs('80399', $tmp . '/host/opt/alt/php83/usr/bin/php');
+            self::phpThatSaysItIs('', $tmp . '/host/usr/local/php/8.2/bin/php');
+            self::phpThatSaysItIs('80406', $tmp . '/host/usr/local/php/8.4/bin/php');
+            $path = ['PHP' => null, 'PATH' => $tmp . '/bin:/usr/bin:/bin'];
+
+            // Each place in turn has the newest.
+            foreach (['usr/local/php/8.4' => 0, 'usr/bin/php8.5' => 80501, 'opt/alt/php85' => 80502] as $place => $id) {
+                $php = $tmp . '/host/' . $place . match ($place) {
+                    'usr/local/php/8.4' => '/bin/php',
+                    'usr/bin/php8.5' => '',
+                    default => '/usr/bin/php',
+                };
+                $id === 0 || self::phpThatSaysItIs((string) $id, $php);
+
+                [$status, $output] = $this->install($home, ['--root', $home . '/re-buji'], $path);
+
+                $this->assertSame(0, $status, $output);
+                $this->assertStringContainsString('php：' . $php . '（', $output);
+                $this->assertStringContainsString('"--php=' . $php . '"]', $output);
+            }
         });
     }
 
@@ -153,14 +206,11 @@ final class InstallScriptTest extends TestCase
     public function saysWhyWhenHomeIsUnset(): void
     {
         $this->inHome(function (string $tmp, string $home): void {
-            $command = 'cd ' . escapeshellarg($tmp) . ' && env -i PATH=' . escapeshellarg((string) getenv('PATH')) . ' PHP=' . escapeshellarg(PHP_BINARY)
-                . ' sh ' . escapeshellarg(dirname(__DIR__) . '/bin/install.sh') . ' --public ' . escapeshellarg($tmp . '/anpi') . ' 2>&1';
-            exec($command, $lines, $status);
-            $output = implode("\n", $lines);
+            [$status, $output] = $this->install($home, ['--public', $tmp . '/anpi'], ['HOME' => null]);
 
             $this->assertSame(1, $status, $output);
+            $this->assertStringContainsString('HOME が設定されていないので、本体の場所を決められません。--root で渡してください。', $output);
             $this->assertStringNotContainsString('parameter not set', $output);
-            $this->assertStringContainsString('HOME', $output);
         });
     }
 
@@ -179,7 +229,7 @@ final class InstallScriptTest extends TestCase
                 '--public', $home . '/www/anpi',
                 '--url', 'https://example.jp/anpi',
                 '--config', $tmp . '/rebuji.env',
-            ], [], false, $tmp . '/bin:/usr/bin:/bin');
+            ], ['PHP' => null, 'PATH' => $tmp . '/bin:/usr/bin:/bin']);
 
             $this->assertSame(0, $status, $output);
             $this->assertStringContainsString('php：' . $tmp . '/bin/php（' . PHP_VERSION . '）を使います', $output);
@@ -195,6 +245,57 @@ final class InstallScriptTest extends TestCase
             $this->assertFileExists($home . '/re-buji/src/Version.php');
             $this->assertSame([], self::leftovers($home));
         });
+    }
+
+    #[Test]
+    public function takesValuesAfterAnEqualsSign(): void
+    {
+        $this->inHome(function (string $tmp, string $home): void {
+            mkdir($home . '/www');
+            mkdir($home . '/apps');
+            file_put_contents($tmp . '/rebuji.env', "REBUJI_DB_DRIVER=sqlite\n");
+            self::zipOfRelease($tmp . '/re-buji-9.9.9.zip', true);
+
+            [$status, $output] = $this->install($home, [
+                '--zip=' . $tmp . '/re-buji-9.9.9.zip',
+                '--root=' . $home . '/apps/re-buji',
+                '--public=' . $home . '/www/anpi',
+                '--url=https://example.jp/anpi',
+                '--config=' . $tmp . '/rebuji.env',
+            ]);
+
+            $this->assertSame(0, $status, $output);
+            $this->assertStringContainsString(json_encode([
+                'install',
+                '--public=' . $home . '/www/anpi',
+                '--url=https://example.jp/anpi',
+                '--config=' . $tmp . '/rebuji.env',
+                '--php=' . PHP_BINARY,
+            ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), $output);
+            $this->assertFileExists($home . '/apps/re-buji/src/Version.php');
+        });
+    }
+
+    #[Test]
+    public function takesAVersionWithOrWithoutItsV(): void
+    {
+        foreach ([[], ['--version', '9.9.9'], ['--version', 'v9.9.9'], ['--version=9.9.9'], ['--version=v9.9.9']] as $arguments) {
+            $this->inHome(function (string $tmp, string $home) use ($arguments): void {
+                mkdir($tmp . '/bin');
+                self::zipOfRelease($tmp . '/re-buji-9.9.9.zip', true);
+                self::fakeGitHub($tmp . '/bin/curl', $tmp . '/re-buji-9.9.9.zip');
+
+                [$status, $output] = $this->install($home, ['--root', $home . '/re-buji', ...$arguments], ['PATH' => $tmp . '/bin:/usr/bin:/bin']);
+
+                $this->assertSame(0, $status, $output);
+                $this->assertStringContainsString('Re:無事 9.9.9 を ' . $home . '/re-buji に入れます。', $output);
+                $asked = file($tmp . '/bin/curl.log', FILE_IGNORE_NEW_LINES);
+                $this->assertSame([
+                    'https://api.github.com/repos/shimomo/re-buji/releases/' . ($arguments === [] ? 'latest' : 'tags/v9.9.9'),
+                    'https://github.com/shimomo/re-buji/releases/download/v9.9.9/re-buji-9.9.9.zip',
+                ], $asked);
+            });
+        }
     }
 
     #[Test]
@@ -267,13 +368,14 @@ final class InstallScriptTest extends TestCase
     {
         $this->inHome(function (string $tmp, string $home): void {
             self::copyOfRelease($home . '/re-buji');
+            self::fakeGitHub($tmp . '/bin/curl', null);
 
-            [$status, $output] = $this->install($home, ['--root', $home . '/re-buji']);
+            [$status, $output] = $this->install($home, ['--root', $home . '/re-buji'], ['PATH' => $tmp . '/bin:/usr/bin:/bin']);
 
             $this->assertSame(0, $status, $output);
             $this->assertStringContainsString($home . '/re-buji の Re:無事 9.9.9 の設定を続けます。', $output);
             $this->assertStringContainsString('["install","--php=', $output);
-            $this->assertStringNotContainsString('zip を取っています', $output);
+            $this->assertFileDoesNotExist($tmp . '/bin/curl.log');
         });
     }
 
@@ -282,12 +384,14 @@ final class InstallScriptTest extends TestCase
     {
         $this->inHome(function (string $tmp, string $home): void {
             self::copyOfRelease($home . '/re-buji');
+            self::fakeGitHub($tmp . '/bin/curl', null);
 
-            [$status, $output] = $this->install($home, []);
+            [$status, $output] = $this->install($home, [], ['PATH' => $tmp . '/bin:/usr/bin:/bin']);
 
             $this->assertSame(0, $status, $output);
             $this->assertStringContainsString('設定を続けます', $output);
             $this->assertStringContainsString('["install","--php=', $output);
+            $this->assertFileDoesNotExist($tmp . '/bin/curl.log');
         });
     }
 
@@ -310,16 +414,14 @@ final class InstallScriptTest extends TestCase
     {
         $this->inHome(function (string $tmp, string $home): void {
             mkdir($tmp . '/bin');
-            self::warningPhp($tmp . '/bin/php');
+            WarningPhp::write($tmp . '/bin/php');
             mkdir($home . '/www');
             self::zipOfRelease($tmp . '/re-buji-9.9.9.zip', true);
 
             [$status, $output] = $this->install(
                 $home,
                 ['--zip', $tmp . '/re-buji-9.9.9.zip', '--public', $home . '/www/anpi'],
-                [],
-                false,
-                $tmp . '/bin:/usr/bin:/bin',
+                ['PHP' => null, 'PATH' => $tmp . '/bin:/usr/bin:/bin'],
             );
 
             $this->assertSame(0, $status, $output);
@@ -334,7 +436,7 @@ final class InstallScriptTest extends TestCase
     {
         $this->inHome(function (string $tmp, string $home): void {
             mkdir($tmp . '/bin');
-            self::warningPhp($tmp . '/bin/php');
+            WarningPhp::write($tmp . '/bin/php');
             mkdir($home . '/www');
             self::zipOfRelease($tmp . '/re-buji-9.9.9.zip', true);
             self::fakeGitHub($tmp . '/bin/curl', $tmp . '/re-buji-9.9.9.zip');
@@ -342,9 +444,7 @@ final class InstallScriptTest extends TestCase
             [$status, $output] = $this->install(
                 $home,
                 ['--public', $home . '/www/anpi'],
-                ['PHP' => $tmp . '/bin/php'],
-                false,
-                $tmp . '/bin:/usr/bin:/bin',
+                ['PHP' => $tmp . '/bin/php', 'PATH' => $tmp . '/bin:/usr/bin:/bin'],
             );
 
             $this->assertSame(0, $status, $output);
@@ -395,24 +495,19 @@ final class InstallScriptTest extends TestCase
 
     /**
      * @param list<string> $arguments
-     * @param array<string, string> $env
+     * @param array<string, string|null> $env over HOME, PATH and PHP (the php running the tests); null leaves one unset
      * @return array{int, string} the exit status and the output with stderr
      */
-    private function install(string $home, array $arguments, array $env = [], bool $withPhp = true, ?string $path = null): array
+    private function install(string $home, array $arguments, array $env = []): array
     {
-        $variables = ['HOME' => $home, 'PATH' => $path ?? (string) getenv('PATH')];
-
-        if ($withPhp) {
-            $variables['PHP'] = PHP_BINARY;
-        }
-
         $assignments = '';
 
-        foreach ($env + $variables as $name => $value) {
-            $assignments .= ' ' . $name . '=' . escapeshellarg($value);
+        foreach ($env + ['HOME' => $home, 'PATH' => (string) getenv('PATH'), 'PHP' => PHP_BINARY] as $name => $value) {
+            $assignments .= $value === null ? '' : ' ' . $name . '=' . escapeshellarg($value);
         }
 
-        $command = 'cd ' . escapeshellarg(dirname($home)) . ' && env -i' . $assignments . ' sh ' . escapeshellarg(dirname(__DIR__) . '/bin/install.sh');
+        $tmp = dirname($home);
+        $command = 'cd ' . escapeshellarg($tmp) . ' && env -i' . $assignments . ' sh ' . escapeshellarg($this->script($tmp));
 
         foreach ($arguments as $argument) {
             $command .= ' ' . escapeshellarg($argument);
@@ -421,6 +516,25 @@ final class InstallScriptTest extends TestCase
         exec($command . ' 2>&1', $lines, $status);
 
         return [$status, implode("\n", $lines)];
+    }
+
+    /**
+     * A copy of the script in $tmp that looks for the php of each host below $tmp/host.
+     */
+    private function script(string $tmp): string
+    {
+        $host = escapeshellarg($tmp . '/host');
+        $moved = preg_replace_callback(
+            '/^    for candidate in .*?; do$/ms',
+            static fn(array $places): string => str_replace([' /usr/', ' /opt/'], [' ' . $host . '/usr/', ' ' . $host . '/opt/'], $places[0]),
+            (string) file_get_contents(dirname(__DIR__) . '/bin/install.sh'),
+        );
+        $this->assertIsString($moved);
+        // One place for each /usr/local/php/*, /usr/bin/php8.x and /opt/alt/php8x the script names.
+        $this->assertSame(7, substr_count($moved, ' ' . $host . '/'), 'bin/install.sh names its places another way');
+        file_put_contents($tmp . '/install.sh', $moved);
+
+        return $tmp . '/install.sh';
     }
 
     /**
@@ -463,26 +577,32 @@ final class InstallScriptTest extends TestCase
     }
 
     /**
-     * A php whose php.ini shows startup errors (a library that will not load, a deprecated directive): it prints a
-     * warning on stdout before anything else, unless it is run with -d display_errors=stderr.
+     * A php that says it is version $id (nothing when it is too old), and otherwise is the one running the tests.
      */
-    private static function warningPhp(string $path): void
+    private static function phpThatSaysItIs(string $id, string $path): void
     {
+        is_dir(dirname($path)) || mkdir(dirname($path), 0777, true);
         file_put_contents($path, "#!/bin/sh\n"
-            . "for argument in \"\$@\"; do\n"
-            . '    [ "$argument" != display_errors=stderr ] || exec ' . escapeshellarg(PHP_BINARY) . " \"\$@\"\n"
-            . "done\n"
-            . "echo\n"
-            . "echo \"Warning: PHP Startup: Unable to load dynamic library 'missing.so' in Unknown on line 0\"\n"
+            . 'case "$*" in *PHP_VERSION_ID*) ' . ($id === '' ? 'exit 1' : 'echo ' . $id . '; exit 0') . " ;; esac\n"
             . 'exec ' . escapeshellarg(PHP_BINARY) . " \"\$@\"\n");
         chmod($path, 0755);
     }
 
     /**
-     * A curl that stands in for GitHub: the latest release's JSON for the API, and $zip for that release's download URL.
+     * A curl that stands in for GitHub: the release's JSON for the API (as the latest, or by its tag), and $zip for that
+     * release's download URL. It writes each URL it is asked for to $path.log; without a $zip it answers none.
      */
-    private static function fakeGitHub(string $path, string $zip): void
+    private static function fakeGitHub(string $path, ?string $zip): void
     {
+        is_dir(dirname($path)) || mkdir(dirname($path));
+
+        if ($zip === null) {
+            file_put_contents($path, "#!/bin/sh\necho \"\$*\" >> " . escapeshellarg($path . '.log') . "\nexit 22\n");
+            chmod($path, 0755);
+
+            return;
+        }
+
         $release = dirname($path) . '/release.json';
         file_put_contents($release, json_encode([
             'tag_name' => 'v9.9.9',
@@ -504,8 +624,9 @@ final class InstallScriptTest extends TestCase
             . "        *) url=\$1; shift ;;\n"
             . "    esac\n"
             . "done\n"
+            . 'echo "$url" >> ' . escapeshellarg($path . '.log') . "\n"
             . "case \"\$url\" in\n"
-            . '    https://api.github.com/repos/shimomo/re-buji/releases/latest) cat ' . escapeshellarg($release) . " > \"\$out\" ;;\n"
+            . '    https://api.github.com/repos/shimomo/re-buji/releases/latest|https://api.github.com/repos/shimomo/re-buji/releases/tags/v9.9.9) cat ' . escapeshellarg($release) . " > \"\$out\" ;;\n"
             . '    https://github.com/shimomo/re-buji/releases/download/v9.9.9/re-buji-9.9.9.zip) cat ' . escapeshellarg($zip) . " > \"\$out\" ;;\n"
             . "    *) exit 22 ;;\n"
             . "esac\n");

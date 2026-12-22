@@ -250,6 +250,26 @@ final class QuakeBoardTest extends TestCase
     }
 
     #[Test]
+    public function namesWhoLeftTheNoteOnceThePersonsOwnReplyDecides(): void
+    {
+        $world = self::world();
+        $contact = $world->contact($world->person('山田 花子', '2221300'));
+        $world->notifications->recordAnswer($contact, Notification::SAFE, 'proxy', '安否 太郎', "電話で無事を確認\n昼まで自宅", new DateTimeImmutable('2009-08-10T20:20:00Z'));
+
+        $row = $world->board()->build($world->quake('20090811050711'))['safe'][0];
+
+        $this->assertSame([["電話で無事を確認\n昼まで自宅"], '安否 太郎 さんが代理で記録', null], [$row->bodies, $row->proxy, $row->earlierNote]);
+
+        $world->replies->record($contact, 'reply', 'thread', 'person1@example.com', 'Re:', '足を怪我しました', null, new DateTimeImmutable('2009-08-10T20:40:00Z'));
+        $world->notifications->recordAnswer($contact, Notification::NEEDS_CHECK, 'mail', null, null, new DateTimeImmutable('2009-08-10T20:40:00Z'));
+
+        $row = $world->board()->build($world->quake('20090811050711'))['needsCheck'][0];
+
+        // Among the person's own words, the note would read as one more thing they wrote.
+        $this->assertSame([['足を怪我しました'], null, "安否 太郎 さんが代理で残したメモ：「電話で無事を確認\n昼まで自宅」"], [$row->bodies, $row->proxy, $row->earlierNote]);
+    }
+
+    #[Test]
     public function showsEachAutoReplyOnce(): void
     {
         $world = self::world();
@@ -334,7 +354,7 @@ final class QuakeBoardTest extends TestCase
         foreach ([[null, '家が傾きました'], [$second, '水が出ません']] as $i => [$quake, $body]) {
             $person = $world->person('従業員 ' . $i, '2221300');
             $first = $world->contact($person, quake: $quake);
-            $world->db->execute("UPDATE notifications SET answer = 'needs_check', replied_at = '2009-08-10T20:20:00Z' WHERE id = ?", [$first]);
+            $world->db->execute("UPDATE notifications SET answer = 'needs_check', answer_source = 'mail', answered_by = '管理 花子', proxy_note = ?, replied_at = '2009-08-10T20:20:00Z' WHERE id = ?", ['メモ ' . $i, $first]);
             $world->replies->record($first, 'reply', 'thread', 'person' . ($i + 1) . '@example.com', 'Re:', $body, null, new DateTimeImmutable('2009-08-10T20:20:00Z'));
             $folded = $world->contact($person, state: Notification::MERGED, quake: $third);
             $world->db->execute('UPDATE notifications SET merged_into_id = ? WHERE id = ?', [$first, $folded]);
@@ -344,6 +364,7 @@ final class QuakeBoardTest extends TestCase
 
         $this->assertSame(['駿河湾・最大震度6弱', '岩手県沖・最大震度5強'], array_map(static fn(BoardRow $row): ?string => $row->foldedInto, $rows));
         $this->assertSame([['家が傾きました'], ['水が出ません']], array_map(static fn(BoardRow $row): array => $row->bodies, $rows));
+        $this->assertSame(['管理 花子 さんが代理で残したメモ：「メモ 0」', '管理 花子 さんが代理で残したメモ：「メモ 1」'], array_map(static fn(BoardRow $row): ?string => $row->earlierNote, $rows));
     }
 
     /**

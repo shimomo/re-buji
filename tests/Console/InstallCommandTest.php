@@ -31,6 +31,7 @@ use ReBuji\Mail\MailSender;
 use ReBuji\Paths;
 use ReBuji\Settings\Settings;
 use ReBuji\Tests\Support\AnsweringMailbox;
+use ReBuji\Tests\Support\ClosedPort;
 use ReBuji\Tests\Support\FakeHttpClient;
 use ReBuji\Tests\Support\FakeMailbox;
 use ReBuji\Tests\Support\FrozenClock;
@@ -342,27 +343,31 @@ final class InstallCommandTest extends TestCase
                 #[Override]
                 public function unseen(DateTimeImmutable $since, int $limit): iterable
                 {
-                    if ($this->asked++ > 0) {
-                        throw new MailboxUnavailable('Connection reset');
-                    }
-
-                    return [];
+                    return $this->look();
                 }
 
                 #[Override]
                 public function answersTo(DateTimeImmutable $since, string $messageId, string $token, int $limit): iterable
                 {
-                    if ($this->asked++ > 0) {
-                        throw new MailboxUnavailable('Connection reset');
-                    }
-
-                    return [];
+                    return $this->look();
                 }
 
                 #[Override]
                 public function markSeen(RawMail $mail): void
                 {
                     //
+                }
+
+                /**
+                 * @return list<RawMail>
+                 */
+                private function look(): array
+                {
+                    if ($this->asked++ > 0) {
+                        throw new MailboxUnavailable('Connection reset');
+                    }
+
+                    return [];
                 }
             };
             [$code, $io] = $this->install($root, $this->args($dir), self::ANSWERS . "n\n", new RecordingMailSender(), $mailbox);
@@ -459,6 +464,10 @@ final class InstallCommandTest extends TestCase
             $this->assertSame(1, $code);
             $this->assertStringContainsString('設定ファイルの値を直して、もう一度流してください。', $io->errors());
             $this->assertNull($this->config($root)->get('installed_at'));
+
+            foreach (['smtp-pass', 'imap-pass'] as $password) {
+                $this->assertStringNotContainsString($password, $io->output() . $io->errors());
+            }
         } finally {
             TemporaryDirectory::remove($root);
             TemporaryDirectory::remove($dir);
@@ -592,21 +601,24 @@ final class InstallCommandTest extends TestCase
     }
 
     #[Test]
-    public function leavesCrontabAloneWhenAnsweredNo(): void
+    public function leavesCrontabAloneUnlessAnsweredYes(): void
     {
-        $root = $this->root();
-        $dir = TemporaryDirectory::create();
+        // Enter alone is no.
+        foreach (['n', ''] as $answer) {
+            $root = $this->root();
+            $dir = TemporaryDirectory::create();
 
-        try {
-            $sender = new RecordingMailSender();
-            [$code, $io, $calls] = $this->install($root, $this->args($dir), self::ADMIN . self::MAIL . "1\nn\n", $sender, new AnsweringMailbox($sender));
+            try {
+                $sender = new RecordingMailSender();
+                [$code, $io, $calls] = $this->install($root, $this->args($dir), self::ADMIN . self::MAIL . "1\n" . $answer . "\n", $sender, new AnsweringMailbox($sender));
 
-            $this->assertSame(0, $code, $io->errors());
-            $this->assertSame([], $this->written($calls));
-            $this->assertStringContainsString('  * * * * * ' . self::PHP . ' ', $io->output());
-        } finally {
-            TemporaryDirectory::remove($root);
-            TemporaryDirectory::remove($dir);
+                $this->assertSame(0, $code, $io->errors());
+                $this->assertSame([], $this->written($calls));
+                $this->assertStringContainsString('  * * * * * ' . self::PHP . ' ', $io->output());
+            } finally {
+                TemporaryDirectory::remove($root);
+                TemporaryDirectory::remove($dir);
+            }
         }
     }
 
@@ -912,13 +924,149 @@ final class InstallCommandTest extends TestCase
     }
 
     #[Test]
+    public function stopsAfterThreeRefusedAdmins(): void
+    {
+        $root = $this->root();
+        $dir = TemporaryDirectory::create();
+
+        try {
+            $refused = "管理 太郎\nadmin@example.jp\nshort\n";
+            [$code, $io] = $this->install($root, $this->args($dir), str_repeat($refused, 3) . self::ANSWERS, new RecordingMailSender(), new FakeMailbox());
+
+            $this->assertSame(1, $code);
+            // Asked again after each reason.
+            $this->assertSame(3, substr_count($io->output(), '最初の管理者'));
+            $this->assertSame(3, substr_count($io->errors(), 'パスワードは 12 文字以上にしてください'));
+            $this->assertStringContainsString('3 回とも通らなかったので、止めます。同じコマンドで、もう一度流せます。', $io->errors());
+            $this->assertSame(0, $this->admins($root));
+
+            $sender = new RecordingMailSender();
+            [$code, $io] = $this->install($root, $this->args($dir), str_repeat($refused, 2) . self::ANSWERS, $sender, new AnsweringMailbox($sender));
+
+            $this->assertSame(0, $code, $io->errors());
+            $this->assertSame(1, $this->admins($root));
+        } finally {
+            TemporaryDirectory::remove($root);
+            TemporaryDirectory::remove($dir);
+        }
+    }
+
+    #[Test]
+    public function stopsAfterThreeMailboxesThatCannotBeRead(): void
+    {
+        $root = $this->root();
+        $dir = TemporaryDirectory::create();
+
+        try {
+            $mailbox = new FakeMailbox();
+            $mailbox->unavailable = true;
+            // Asked again, Enter alone keeps each answer before.
+            [$code, $io] = $this->install($root, $this->args($dir), self::ADMIN . self::MAIL . str_repeat("\n", 20) . self::CRON, new RecordingMailSender(), $mailbox);
+
+            $this->assertSame(1, $code);
+            $this->assertSame(3, substr_count($io->errors(), 'メールを受信できませんでした：'));
+            $this->assertStringContainsString('3 回とも通らなかったので、止めます。同じコマンドで、もう一度流せます。', $io->errors());
+            $this->assertStringNotContainsString('cron を何分ごとに', $io->output());
+            $this->assertNull($this->config($root)->get('installed_at'));
+        } finally {
+            TemporaryDirectory::remove($root);
+            TemporaryDirectory::remove($dir);
+        }
+    }
+
+    #[Test]
+    public function refusesAUrlInAnotherForm(): void
+    {
+        $root = $this->root();
+        $dir = TemporaryDirectory::create();
+
+        try {
+            foreach (['anpi.example.jp', 'ftp://example.jp', 'https://me@example.jp', 'https://example.jp/?a=1', 'https://example.jp/#a'] as $url) {
+                [$code, $io] = $this->install($root, ['--public=' . $dir . '/www', '--url=' . $url], self::ANSWERS, new RecordingMailSender(), new FakeMailbox());
+
+                $this->assertSame(1, $code, $url);
+                $this->assertStringContainsString('URL は https://example.jp/anpi のように、http:// か https:// で始めてください。', $io->errors(), $url);
+                // Given on the command line, it is not asked for.
+                $this->assertStringNotContainsString('を開く URL', $io->output(), $url);
+                $this->assertStringNotContainsString('最初の管理者', $io->output(), $url);
+            }
+        } finally {
+            TemporaryDirectory::remove($root);
+            TemporaryDirectory::remove($dir);
+        }
+    }
+
+    #[Test]
+    public function tellsToHideAndDeleteASetupFileWithAPassword(): void
+    {
+        foreach ([0644 => true, 0600 => false] as $mode => $warns) {
+            $root = $this->root();
+            $dir = TemporaryDirectory::create();
+
+            try {
+                $file = $this->setupFile($dir, "REBUJI_SMTP_HOST=smtp.example.jp\nREBUJI_SMTP_PASSWORD=smtp-pass\n");
+                chmod($file, $mode);
+                $sender = new RecordingMailSender();
+                // What the file leaves out: the sender's address, port, encryption and user name, then the mailbox's.
+                [$code, $io] = $this->install($root, [...$this->args($dir), '--config=' . $file], self::ADMIN . "anpi@example.jp\n" . str_repeat("\n", 8) . self::CRON, $sender, new AnsweringMailbox($sender));
+
+                $this->assertSame(0, $code, $io->errors());
+                $this->assertSame($warns, str_contains($io->output(), "注意：設定ファイルにパスワードが書いてあり、ほかの利用者にも読めます。chmod 600 '" . $file . "' で、自分だけが読めるようにしてください。"));
+                $this->assertStringContainsString('パスワードを書いた設定ファイルは、もう要りません。消してください：' . $file, $io->output());
+                $this->assertStringNotContainsString('smtp-pass', $io->output() . $io->errors());
+            } finally {
+                TemporaryDirectory::remove($root);
+                TemporaryDirectory::remove($dir);
+            }
+        }
+    }
+
+    #[Test]
+    public function leavesACronLineThatIsAlreadyThere(): void
+    {
+        $root = $this->root();
+        $dir = TemporaryDirectory::create();
+
+        try {
+            $sender = new RecordingMailSender();
+            [$code, $io, $calls] = $this->install($root, $this->args($dir), self::ANSWERS, $sender, new AnsweringMailbox($sender), [], [0, '* * * * * php ' . $root . "/bin/cron.php\n", '']);
+
+            $this->assertSame(0, $code, $io->errors());
+            $this->assertStringContainsString('✓ cron には、もう ' . $root . '/bin/cron.php の行があります。足していません。', $io->output());
+            $this->assertSame([], $this->written($calls));
+        } finally {
+            TemporaryDirectory::remove($root);
+            TemporaryDirectory::remove($dir);
+        }
+    }
+
+    #[Test]
+    public function writesTheCronLineWithThePhpThatRunsItUnlessTold(): void
+    {
+        $root = $this->root();
+        $dir = TemporaryDirectory::create();
+
+        try {
+            $sender = new RecordingMailSender();
+            [$code, $io, $calls] = $this->install($root, ['--public=' . $dir . '/www', '--url=https://example.jp'], self::ANSWERS, $sender, new AnsweringMailbox($sender));
+
+            $this->assertSame(0, $code, $io->errors());
+            $this->assertSame([Crontab::line(5, PHP_BINARY, $root . '/bin/cron.php') . "\n"], $this->written($calls));
+        } finally {
+            TemporaryDirectory::remove($root);
+            TemporaryDirectory::remove($dir);
+        }
+    }
+
+    #[Test]
     public function hidesTheMysqlPasswordWhenItCannotConnect(): void
     {
         $root = $this->root();
         $dir = TemporaryDirectory::create();
 
         try {
-            $file = $this->setupFile($dir, "REBUJI_DB_DRIVER=mysql\nREBUJI_DB_HOST=127.0.0.1\nREBUJI_DB_PORT=1\nREBUJI_DB_NAME=anpi\n"
+            $closed = new ClosedPort();
+            $file = $this->setupFile($dir, "REBUJI_DB_DRIVER=mysql\nREBUJI_DB_HOST=127.0.0.1\nREBUJI_DB_PORT=" . $closed->port() . "\nREBUJI_DB_NAME=anpi\n"
                 . "REBUJI_DB_USERNAME=anpi\nREBUJI_DB_PASSWORD=db-secret-pw\n");
             [$code, $io] = $this->install($root, [...$this->args($dir), '--config=' . $file], self::ANSWERS, new RecordingMailSender(), new FakeMailbox());
 
