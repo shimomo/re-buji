@@ -84,6 +84,42 @@ final class PhpVersionTest extends TestCase
         }
     }
 
+    #[Test]
+    public function answersTheWebWithAPlain500(): void
+    {
+        $root = TemporaryDirectory::create();
+        $server = null;
+
+        try {
+            mkdir($root . '/public');
+            mkdir($root . '/src');
+            copy(dirname(__DIR__) . '/public/index.php', $root . '/public/index.php');
+            file_put_contents($root . '/src/php-version.php', "<?php\n\nreturn static fn(int \$versionId, string \$version, bool \$cron): string => 'PHP 8.3 以上が必要です';\n");
+            // PHP's own web server, on a port it finds free and names in its first line.
+            $server = proc_open([PHP_BINARY, '-S', '127.0.0.1:0', '-t', $root . '/public'], [1 => ['file', '/dev/null', 'w'], 2 => ['pipe', 'w']], $pipes);
+            assert(is_resource($server));
+            $this->assertSame(1, preg_match('#http://127\.0\.0\.1:([1-9][0-9]*)#', (string) fgets($pipes[2]), $address));
+
+            $page = fopen($address[0] . '/', 'r', false, stream_context_create(['http' => ['ignore_errors' => true, 'timeout' => 10]]));
+            assert(is_resource($page));
+            $body = stream_get_contents($page);
+            $headers = stream_get_meta_data($page)['wrapper_data'] ?? null;
+            $this->assertIsArray($headers);
+
+            // 500, so no monitor or search engine takes it for the site; plain, so the words show without HTML.
+            $this->assertStringContainsString(' 500 ', (string) $headers[0]);
+            $this->assertContains('content-type: text/plain; charset=utf-8', array_map(static fn(mixed $header): string => strtolower((string) $header), $headers));
+            $this->assertSame("PHP 8.3 以上が必要です\n", $body);
+        } finally {
+            if (is_resource($server)) {
+                proc_terminate($server);
+                proc_close($server);
+            }
+
+            TemporaryDirectory::remove($root);
+        }
+    }
+
     /**
      * Runs a file as its own PHP process, as cron (no REQUEST_METHOD) would.
      *

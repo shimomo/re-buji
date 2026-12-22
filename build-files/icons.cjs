@@ -1,4 +1,5 @@
-// Renders the PNG icons from their SVGs. Run through icons.sh, which provides @resvg/resvg-js.
+// Renders the PNG icons from their SVGs. Run through icons.sh, which provides @resvg/resvg-js and runs a copy of this
+// file from a temporary directory: find files from the root given, not from __dirname or require('./...').
 //   node build-files/icons.cjs REPOSITORY_ROOT
 'use strict';
 

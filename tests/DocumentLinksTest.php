@@ -35,21 +35,53 @@ final class DocumentLinksTest extends TestCase
     }
 
     #[Test]
-    public function keepsThePlansOutOfTheShippedDocuments(): void
+    public function linksOnlyToFilesInTheZip(): void
     {
-        // A relative link into docs/superpowers/ works on GitHub but breaks inside the zip.
-        $plans = [];
-        $superpowers = self::root() . '/docs/superpowers/';
+        // A relative link to a file the zip leaves out (docs/superpowers/, .env.example) works on GitHub but breaks inside
+        // the zip. What is left out is read from the script that builds it.
+        $script = (string) file_get_contents(self::root() . '/bin/build-release.sh');
+        $this->assertSame(1, preg_match('/^rm -rf ((?:.*\\\\\n)*.*)$/m', $script, $command));
+        preg_match_all('#"\$app/([^"]+)"#', $command[1], $left);
+        $this->assertContains('docs/superpowers', $left[1]);
+        $this->assertContains('.env.example', $left[1]);
+        $broken = [];
 
         foreach (self::links() as [$file, $link]) {
             $path = self::split($link)[0];
 
-            if ($path !== '' && str_starts_with(self::resolve($file, $path) . '/', $superpowers)) {
-                $plans[] = self::relative($file) . ': ' . $link;
+            foreach ($left[1] as $out) {
+                if ($path !== '' && str_starts_with(self::resolve($file, $path) . '/', self::root() . '/' . $out . '/')) {
+                    $broken[] = self::relative($file) . ': ' . $link;
+                }
             }
         }
 
-        $this->assertSame([], $plans);
+        $this->assertSame([], $broken);
+    }
+
+    #[Test]
+    public function usesOnlyTheLinksReadHere(): void
+    {
+        // links() reads [text](target) alone. A link written another way would go unchecked, so it fails here instead:
+        // <target>, a title, [text][name] with its [name]: line, <a href>. So does a ~~~ block, whose lines prose() would
+        // read as text.
+        $others = ['/\]\(\s*</u', '/\]\([^)\s]*\s+["\'(]/u', '/\[[^\]]+\]\s?\[[^\]]*\]/u', '/^\s*\[[^\]]+\]:/u', '/<a\s/iu', '/^\s*~~~/u'];
+        $found = [];
+
+        foreach (self::documents() as $file) {
+            foreach (self::prose($file) as $line) {
+                // Code in a line is shown as it is written, not read as a link.
+                $text = (string) preg_replace('/`[^`]*`/u', '', $line);
+
+                foreach ($others as $other) {
+                    if (preg_match($other, $text) === 1) {
+                        $found[] = self::relative($file) . ': ' . $line;
+                    }
+                }
+            }
+        }
+
+        $this->assertSame([], $found);
     }
 
     #[Test]

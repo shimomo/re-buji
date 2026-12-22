@@ -12,10 +12,21 @@
         <directory name="src"/>
         <directory name="migrations"/>
         <directory name="tests"/>
+        <file name="bin/console"/>
+        <file name="bin/cron.php"/>
+        <file name="build-files/zip.php"/>
+        <file name="public/index.php"/>
         <ignoreFiles>
-            <!-- A standalone script run in its own process, like the ones in bin/. -->
+            <!-- Standalone scripts run in their own process. -->
             <file name="tests/Support/fake-smtp-server.php"/>
             <file name="tests/Support/fake-imap-server.php"/>
         </ignoreFiles>
     </projectFiles>
+    <!-- Where the rest of the app lives, and so what this file includes, is known only when it runs. -->
+    <issueHandlers>
+        <UnresolvableInclude><errorLevel type="suppress"><file name="public/index.php"/></errorLevel></UnresolvableInclude>
+        <MixedAssignment><errorLevel type="suppress"><file name="public/index.php"/></errorLevel></MixedAssignment>
+        <MixedFunctionCall><errorLevel type="suppress"><file name="public/index.php"/></errorLevel></MixedFunctionCall>
+        <MixedArgument><errorLevel type="suppress"><file name="public/index.php"/></errorLevel></MixedArgument>
+    </issueHandlers>
 </psalm>
