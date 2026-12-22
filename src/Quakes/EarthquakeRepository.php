@@ -145,7 +145,8 @@ final class EarthquakeRepository
 
     /**
      * Every announcement, newest first, with how its contacts stand: total counts those not skipped, answered those with
-     * an answer, replied those answered by mail, and failed those that failed with no answer.
+     * an answer, replied those who wrote back by mail (whatever an admin recorded since, as QuakeBoard::notice() counts
+     * them), and failed those that failed with no answer.
      *
      * @return list<array{announcement: Earthquake, total: int, answered: int, replied: int, failed: int}>
      */
@@ -155,7 +156,8 @@ final class EarthquakeRepository
             'SELECT ' . self::COLUMNS . ','
             . " (SELECT COUNT(*) FROM notifications n WHERE n.earthquake_id = earthquakes.id AND n.state <> 'skipped') AS total,"
             . " (SELECT COUNT(*) FROM notifications n WHERE n.earthquake_id = earthquakes.id AND n.state <> 'skipped' AND n.answer IS NOT NULL) AS answered,"
-            . " (SELECT COUNT(*) FROM notifications n WHERE n.earthquake_id = earthquakes.id AND n.state <> 'skipped' AND n.answer_source = 'mail') AS replied,"
+            . " (SELECT COUNT(*) FROM notifications n WHERE n.earthquake_id = earthquakes.id AND n.state <> 'skipped'"
+            . " AND (n.answer_source = 'mail' OR EXISTS (SELECT 1 FROM replies r WHERE r.notification_id = n.id AND r.kind = 'reply'))) AS replied,"
             . " (SELECT COUNT(*) FROM notifications n WHERE n.earthquake_id = earthquakes.id AND n.state = 'failed' AND n.answer IS NULL) AS failed"
             . ' FROM earthquakes WHERE kind = ? ORDER BY detected_at DESC, id DESC',
             [Earthquake::KIND_ANNOUNCEMENT],

@@ -366,6 +366,63 @@ final class QuakeBoardTest extends TestCase
         $world->db->execute('UPDATE notifications SET merged_into_id = ? WHERE id = ?', [$first, $folded]);
     }
 
+    #[Test]
+    public function sortsANoticeByWhetherItWentOut(): void
+    {
+        $world = self::world();
+        $id = $world->earthquakes->createAnnouncement('明日は臨時休業します', "{名前} さん\n", false, $world->clock->now());
+        $at = new DateTimeImmutable('2009-08-10T20:20:00Z');
+        $contacts = [];
+
+        foreach (['不達', '伝達', '待ち', '停止', '送信', '応答', '返信', '返信後に伝達'] as $name) {
+            $contacts[$name] = $world->contact($world->person($name, '2221300'), 0, quake: $id);
+        }
+
+        foreach (['送信', '応答', '返信', '返信後に伝達'] as $name) {
+            $world->notifications->markSent($contacts[$name], $world->clock->now(), null);
+        }
+
+        $world->notifications->markFailed($contacts['不達']);
+        $world->notifications->markFailed($contacts['伝達']);
+        $world->notifications->markSkipped($contacts['停止']);
+
+        foreach (['返信', '返信後に伝達'] as $name) {
+            $world->replies->record($contacts[$name], 'reply', 'thread', 'someone@example.com', 'Re:', '承知しました。', null, $at);
+            $world->notifications->recordAnswer($contacts[$name], Notification::NEEDS_CHECK, 'mail', null, null, $at);
+        }
+
+        // An away notice is no reply, also once an admin recorded passing the notice on.
+        $world->replies->record($contacts['応答'], 'auto_reply', 'thread', 'someone@example.com', '不在', '出張中です。', null, $at);
+        $world->notifications->recordAutoReply($contacts['応答'], $at);
+
+        foreach (['伝達', '応答', '返信後に伝達'] as $name) {
+            $world->notifications->recordAnswer($contacts[$name], Notification::SAFE, 'proxy', '管理 花子', '電話で伝えた', $at);
+        }
+
+        $announcement = $world->earthquakes->find($id);
+        $this->assertNotNull($announcement);
+        $notice = $world->board()->notice($announcement);
+
+        $this->assertSame(['不達'], self::names($notice['failed']));
+        $this->assertSame(['伝達'], self::names($notice['conveyed']));
+        $this->assertSame(['待ち'], self::names($notice['pending']));
+        $this->assertSame(['送信', '応答', '返信', '返信後に伝達'], self::names($notice['sent']));
+        // What they wrote stays under the replies when an admin records passing the notice on afterwards.
+        $this->assertSame(['返信', '返信後に伝達'], self::names($notice['replied']));
+        $this->assertSame(['承知しました。', '電話で伝えた'], $notice['replied'][1]->bodies);
+        $this->assertSame(7, $notice['total']);
+    }
+
+    /**
+     * @param list<BoardRow> $rows
+     *
+     * @return list<string>
+     */
+    private static function names(array $rows): array
+    {
+        return array_map(static fn(BoardRow $row): string => $row->name, $rows);
+    }
+
     private static function world(): QuakeWorld
     {
         return new QuakeWorld('2009-08-10T20:12:00Z');

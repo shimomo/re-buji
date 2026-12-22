@@ -78,7 +78,8 @@ final class QuakeBoard
     /**
      * What the result page shows of an announcement that only informs (manual-contact design 5.5 and 7.3): whether it
      * went out, not whether it was answered. Failed, conveyed (an admin recorded passing it on, by phone for example),
-     * pending and sent do not overlap; replied counts those who wrote back by mail, sent or not.
+     * pending and sent do not overlap; replied counts those who wrote back by mail, sent or not, also when an admin
+     * recorded something for them since.
      *
      * @return array{failed: list<BoardRow>, conveyed: list<BoardRow>, pending: list<BoardRow>, sent: list<BoardRow>, replied: list<BoardRow>, total: int}
      */
@@ -99,7 +100,7 @@ final class QuakeBoard
                 $board['sent'][] = $row;
             }
 
-            if ($answering->answerSource === 'mail') {
+            if ($row->wroteBack) {
                 $board['replied'][] = $row;
             }
         }
@@ -136,7 +137,8 @@ final class QuakeBoard
             [$answering, $foldedInto] = $this->answering($contact, $targets, $titles);
             $nextSlot = $answering->state === Notification::PENDING ? $this->nextSlot($answering, $now, $front, $slots, $addresses) : null;
             [$text, $group] = $reason($answering, $now, $nextSlot);
-            [$bodies, $autoReplies] = self::bodies($answering, $replies[$answering->id] ?? []);
+            $received = $replies[$answering->id] ?? [];
+            [$bodies, $autoReplies] = self::bodies($answering, $received);
             $rows[] = [$contact, $answering, new BoardRow(
                 $answering->id,
                 $contact->employeeName,
@@ -149,6 +151,7 @@ final class QuakeBoard
                 $answering->answerSource === 'proxy' && $answering->answeredBy !== null ? $answering->answeredBy . ' さんが代理で記録' : null,
                 $foldedInto,
                 $autoReplies,
+                $answering->answerSource === 'mail' || in_array(IncomingMail::REPLY, array_column($received, 'kind'), true),
             ), $group];
         }
 
