@@ -21,22 +21,18 @@ final class AnsweringMailbox implements Mailbox
 
     private int $answered = 0;
 
-    private readonly FakeMailbox $inner;
-
-    public function __construct(private readonly RecordingMailSender $sender)
+    /**
+     * @param FakeMailbox $inner where the replies are put
+     */
+    public function __construct(private readonly RecordingMailSender $sender, private readonly FakeMailbox $inner = new FakeMailbox())
     {
-        $this->inner = new FakeMailbox();
+        //
     }
 
     #[Override]
     public function unseen(DateTimeImmutable $since, int $limit): iterable
     {
-        if ($this->answering) {
-            foreach (array_slice($this->sender->sent, $this->answered) as $mail) {
-                $this->inner->add(MailFixtures::reply('admin@example.jp', '', $mail->messageId));
-                $this->answered++;
-            }
-        }
+        $this->answer();
 
         return $this->inner->unseen($since, $limit);
     }
@@ -44,12 +40,7 @@ final class AnsweringMailbox implements Mailbox
     #[Override]
     public function answersTo(DateTimeImmutable $since, string $messageId, string $token, int $limit): iterable
     {
-        if ($this->answering) {
-            foreach (array_slice($this->sender->sent, $this->answered) as $mail) {
-                $this->inner->add(MailFixtures::reply('admin@example.jp', '', $mail->messageId));
-                $this->answered++;
-            }
-        }
+        $this->answer();
 
         return $this->inner->answersTo($since, $messageId, $token, $limit);
     }
@@ -58,5 +49,20 @@ final class AnsweringMailbox implements Mailbox
     public function markSeen(RawMail $mail): void
     {
         $this->inner->markSeen($mail);
+    }
+
+    /**
+     * Puts in a reply to each mail sent since the last look: its Message-ID is only known once it has gone out.
+     */
+    private function answer(): void
+    {
+        if (!$this->answering) {
+            return;
+        }
+
+        foreach (array_slice($this->sender->sent, $this->answered) as $mail) {
+            $this->inner->add(MailFixtures::reply('admin@example.jp', '', $mail->messageId));
+            $this->answered++;
+        }
     }
 }

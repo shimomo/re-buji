@@ -76,7 +76,8 @@ while (($client = @stream_socket_accept($server, 30)) !== false) {
         } elseif ($command === 'NOOP') {
             $say($tag . ' OK NOOP completed');
         } elseif ($command === 'UID' && str_starts_with(strtoupper($rest), 'SEARCH')) {
-            if (stripos($rest, 'UNSEEN') !== false) {
+            // A word within quotes is text to look for, not a key.
+            if (stripos((string) preg_replace('/"(?:[^"\\\\]|\\\\.)*"/', '""', $rest), 'UNSEEN') !== false) {
                 $found = array_values(array_filter($uids(), static fn(int $uid): bool => !is_file($dir . '/' . $uid . '.seen')));
             } else {
                 preg_match_all('/HEADER (\S+) "((?:[^"\\\\]|\\\\.)*)"/i', $rest, $pairs, PREG_SET_ORDER);

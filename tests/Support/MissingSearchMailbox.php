@@ -10,7 +10,8 @@ use ReBuji\Mail\Imap\Mailbox;
 use ReBuji\Mail\Imap\RawMail;
 
 /**
- * A mailbox whose server does not decode encoded-word subjects: its search finds nothing, but the one mail is unread.
+ * A mailbox whose server does not decode encoded-word subjects: its search misses the one unread mail, and finds nothing
+ * or only other mail.
  *
  * @author shimomo
  */
@@ -21,7 +22,11 @@ final class MissingSearchMailbox implements Mailbox
      */
     public array $seen = [];
 
-    public function __construct(private readonly string $raw)
+    /**
+     * @param string $raw the unread mail, number 7
+     * @param list<RawMail> $found what the search finds
+     */
+    public function __construct(private readonly string $raw, private readonly array $found = [])
     {
         //
     }
@@ -35,7 +40,7 @@ final class MissingSearchMailbox implements Mailbox
     #[Override]
     public function answersTo(DateTimeImmutable $since, string $messageId, string $token, int $limit): iterable
     {
-        return [];
+        return $this->found;
     }
 
     #[Override]

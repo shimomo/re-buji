@@ -343,27 +343,31 @@ final class InstallCommandTest extends TestCase
                 #[Override]
                 public function unseen(DateTimeImmutable $since, int $limit): iterable
                 {
-                    if ($this->asked++ > 0) {
-                        throw new MailboxUnavailable('Connection reset');
-                    }
-
-                    return [];
+                    return $this->look();
                 }
 
                 #[Override]
                 public function answersTo(DateTimeImmutable $since, string $messageId, string $token, int $limit): iterable
                 {
-                    if ($this->asked++ > 0) {
-                        throw new MailboxUnavailable('Connection reset');
-                    }
-
-                    return [];
+                    return $this->look();
                 }
 
                 #[Override]
                 public function markSeen(RawMail $mail): void
                 {
                     //
+                }
+
+                /**
+                 * @return list<RawMail>
+                 */
+                private function look(): array
+                {
+                    if ($this->asked++ > 0) {
+                        throw new MailboxUnavailable('Connection reset');
+                    }
+
+                    return [];
                 }
             };
             [$code, $io] = $this->install($root, $this->args($dir), self::ANSWERS . "n\n", new RecordingMailSender(), $mailbox);
