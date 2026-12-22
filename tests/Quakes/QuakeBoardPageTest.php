@@ -9,8 +9,11 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psr\Clock\ClockInterface;
 use Psr\Container\ContainerInterface;
+use ReBuji\Employees\EmployeeCity;
+use ReBuji\Employees\EmployeeInput;
 use ReBuji\Employees\EmployeeRepository;
 use ReBuji\Quakes\Earthquake;
+use ReBuji\Quakes\MatchedCity;
 use ReBuji\Quakes\Notification;
 use ReBuji\Quakes\QuakeSnapshot;
 use ReBuji\Replies\ReplyRepository;
@@ -52,6 +55,29 @@ final class QuakeBoardPageTest extends TestCase
             $this->assertStringContainsString('/contacts/' . $check . '/check', $page);
             $this->assertStringContainsString('<span class="tile-n">3</span><span class="tile-label">対象</span>', $page);
             $this->assertStringContainsString('<span class="tile-n">1</span><span class="tile-label">返信なし</span>', $page);
+        } finally {
+            TemporaryDirectory::remove($root);
+        }
+    }
+
+    #[Test]
+    public function showsWhereAPersonBelongsAndWhichPlacesShook(): void
+    {
+        [$app, $container, $root] = self::loggedIn();
+
+        try {
+            $records = new QuakeRecords($container);
+            $employees = $container->get(EmployeeRepository::class);
+            $this->assertInstanceOf(EmployeeRepository::class, $employees);
+            $employee = $employees->find($employees->create(new EmployeeInput('山田 花子', '静岡支店', ['hanako@example.com'], [new EmployeeCity('2221300', '勤務地')], '', true)));
+            $this->assertNotNull($employee);
+            $quake = self::miyagi($records);
+            $records->notifications->create($quake, $employee, [new MatchedCity('2221300', '勤務地', '静岡県 掛川市', '6-', false, MatchedCity::BASIS_CITY)], 5, Notification::PENDING, null);
+
+            $page = (string) $app->handle(TestApp::request('GET', '/earthquakes/' . $quake))->getBody();
+
+            $this->assertStringContainsString('<div class="person-name">山田 花子 <span class="person-meta">静岡支店</span></div>', $page);
+            $this->assertMatchesRegularExpression('#<div class="person-meta">[^<]*静岡県 掛川市[^<]*震度6弱[^<]*</div>#', $page);
         } finally {
             TemporaryDirectory::remove($root);
         }

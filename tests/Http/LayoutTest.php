@@ -142,6 +142,15 @@ final class LayoutTest extends TestCase
     }
 
     #[Test]
+    public function letsTheTabsReachTheEdgeOfANarrowWindow(): void
+    {
+        $css = (string) file_get_contents(dirname(__DIR__, 2) . '/public/assets/app.css');
+
+        // Fixed tabs end where the gutter begins. Below 768px, where they show, the page fills the window anyway.
+        $this->assertMatchesRegularExpression('/@media \(max-width:767px\)\s*\{\s*html:has\(>body\.has-nav\)\s*\{[^}]*scrollbar-gutter:auto/', $css);
+    }
+
+    #[Test]
     public function keepsEveryColorInTheRoot(): void
     {
         $css = (string) file_get_contents(dirname(__DIR__, 2) . '/public/assets/app.css');

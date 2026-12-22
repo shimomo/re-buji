@@ -181,6 +181,27 @@ final class AnnouncementPagesTest extends TestCase
     }
 
     #[Test]
+    public function leavesOutWhatIsNotKnownOfAPerson(): void
+    {
+        [$app, $container, $root] = TestApp::installed([ClockInterface::class => new FrozenClock()]);
+
+        try {
+            TestApp::logIn($app, $container);
+            $records = new QuakeRecords($container);
+            $id = $records->announcement('明日の出社について', '2026-11-05T03:00:00Z');
+            $records->contact($id, Notification::SENT);
+
+            $page = (string) $app->handle(TestApp::request('GET', '/announcements/' . $id))->getBody();
+
+            // No department, and an announcement names no place.
+            $this->assertStringContainsString('<div class="person-name">従業員 1</div>', $page);
+            $this->assertDoesNotMatchRegularExpression('#<(span|div) class="person-meta">\s*</#', $page);
+        } finally {
+            TemporaryDirectory::remove($root);
+        }
+    }
+
+    #[Test]
     public function saysANoticeIsNotSentOnceRecorded(): void
     {
         [$app, $container, $root] = TestApp::installed([ClockInterface::class => new FrozenClock()]);

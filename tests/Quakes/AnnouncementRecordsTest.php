@@ -99,4 +99,17 @@ final class AnnouncementRecordsTest extends TestCase
         $this->assertSame(2, $summary['replied']);
         $this->assertSame(4, $summary['answered']);
     }
+
+    #[Test]
+    public function tellsWhichOnlyInform(): void
+    {
+        $world = new QuakeWorld('2026-12-19T09:00:00Z');
+        $quake = $world->otherQuake('20261219180000');
+        $asking = $world->earthquakes->createAnnouncement('明日の出社について', "{名前} さん\n", true, $world->clock->now());
+        $informing = $world->earthquakes->createAnnouncement('明日は臨時休業します', "{名前} さん\n", false, $world->clock->now());
+
+        $this->assertFalse($world->earthquakes->find($quake)?->onlyInforms());
+        $this->assertFalse($world->earthquakes->find($asking)?->onlyInforms());
+        $this->assertTrue($world->earthquakes->find($informing)?->onlyInforms());
+    }
 }

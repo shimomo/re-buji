@@ -73,6 +73,14 @@ final readonly class Earthquake
         return $this->kind === self::KIND_ANNOUNCEMENT;
     }
 
+    /**
+     * An announcement sent without asking for replies: its page shows who was reached, not who answered.
+     */
+    public function onlyInforms(): bool
+    {
+        return $this->isAnnouncement() && !$this->repliesWanted;
+    }
+
     public function isCancelled(): bool
     {
         return $this->cancelledAt !== null;
