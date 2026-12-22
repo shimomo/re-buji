@@ -99,8 +99,8 @@ final class SettingsController
     }
 
     /**
-     * Which mailbox these settings read, as ImapSettings::account() says it, or an empty string for none. Without a user
-     * name of its own it is the sending account's (Settings::imap()), so changing that one changes the mailbox.
+     * Which mailbox these settings read, as ImapSettings::account() says it, or an empty string for none. Without a
+     * user name of its own it is the sending account's (Settings::imap()), so changing that one changes the mailbox.
      */
     private static function mailbox(string $host, string $username, string $sendingUsername): string
     {

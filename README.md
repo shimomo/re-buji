@@ -20,7 +20,7 @@
 
 ## 必要なもの
 
-- PHP 8.3 以上（PDO と、pdo_sqlite か pdo_mysql）
+- PHP 8.3 以上（mbstring、PDO と、pdo_sqlite か pdo_mysql）
 - cron（5 分ごと以上。SSH が無くても、管理画面で PHP ファイルを指定できれば足ります）
 - MySQL は無くても動きます（SQLite を使います）
 - HTTPS（レンタルサーバーの無料 SSL で足ります）

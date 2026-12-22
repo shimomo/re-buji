@@ -34,6 +34,10 @@ final class EnvironmentStepTest extends TestCase
             $this->assertEquals(StepResult::failed(['PHP の mbstring 拡張がありません。']), $without('mbstring')->submit($context, []));
             $this->assertSame(['PHP の mbstring 拡張がありません。'], $without('mbstring')->viewData($context)['problems']);
             $this->assertEquals(StepResult::failed(['PHP の PDO 拡張がありません。']), $without('pdo')->submit($context, []));
+            // One of the two databases is enough, and a way to fetch the feed.
+            $this->assertEquals(StepResult::done(), $without('pdo_mysql')->submit($context, []));
+            $this->assertEquals(StepResult::done(), $without('pdo_sqlite')->submit($context, []));
+            $this->assertEquals(StepResult::failed(['PHP の pdo_sqlite か pdo_mysql の拡張が必要です。']), (new EnvironmentStep(static fn(string $extension): bool => !str_starts_with($extension, 'pdo_')))->submit($context, []));
             $this->assertEquals(StepResult::done(), $without('none')->submit($context, []));
             // As the app builds it.
             $this->assertEquals(StepResult::done(), (new EnvironmentStep())->submit($context, []));

@@ -934,6 +934,30 @@ final class InstallCommandTest extends TestCase
         }
     }
 
+    #[Test]
+    public function stopsBeforePlacingAnythingWithoutMbstring(): void
+    {
+        $root = $this->root();
+        $dir = TemporaryDirectory::create();
+
+        try {
+            $io = ConsoleIo::memory();
+            $paths = new Paths($root);
+            $container = Container::build($paths, [Environment::class => new Environment([]), ClientInterface::class => new LoopbackHttpClient($root)]);
+            $crontab = new Crontab(static fn(): array => [1, '', 'no crontab for you']);
+            $code = (new InstallCommand($paths, new Environment([]), $container, null, $crontab, static fn(string $extension): bool => $extension !== 'mbstring'))->run($this->args($dir), $io);
+
+            // The php that runs this runs the cron too, and it could not read every phone's reply.
+            $this->assertSame(1, $code);
+            $this->assertStringContainsString('PHP の mbstring 拡張がありません（' . PHP_BINARY . '）。', $io->errors());
+            $this->assertDirectoryDoesNotExist($dir . '/www');
+            $this->assertFileDoesNotExist($root . '/storage/config.php');
+        } finally {
+            TemporaryDirectory::remove($root);
+            TemporaryDirectory::remove($dir);
+        }
+    }
+
     /**
      * A web that serves this copy at $url only (the probe answers there, every other URL is 404). With $redirectFrom,
      * that URL answers the probe with a redirect to $url.

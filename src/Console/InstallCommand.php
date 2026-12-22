@@ -94,9 +94,13 @@ final class InstallCommand implements Command
 
     private readonly Crontab $crontab;
 
+    /** @var Closure(string): bool */
+    private readonly Closure $loaded;
+
     /**
      * @param (Closure(int): void)|null $sleep waits that many seconds; replaced in tests so they need not wait
      * @param ?Crontab $crontab replaced in tests so they never touch a real crontab
+     * @param (Closure(string): bool)|null $loaded whether PHP has the extension; null is extension_loaded()
      */
     public function __construct(
         private readonly Paths $paths,
@@ -104,11 +108,13 @@ final class InstallCommand implements Command
         private readonly ContainerInterface $container,
         ?Closure $sleep = null,
         ?Crontab $crontab = null,
+        ?Closure $loaded = null,
     ) {
         $this->sleep = $sleep ?? static function (int $seconds): void {
             sleep($seconds);
         };
         $this->crontab = $crontab ?? new Crontab();
+        $this->loaded = $loaded ?? extension_loaded(...);
     }
 
     #[Override]
@@ -147,6 +153,14 @@ final class InstallCommand implements Command
         if ($config->get('installed_at') !== null) {
             $io->error('設置を終えています。上げるときは sh \'' . $this->paths->root() . '/bin/upgrade.sh\' を流してください。');
             $io->error('状態の URL は、ログインしたホーム画面の「見張り（状態の URL）」に出ています。');
+
+            return 1;
+        }
+
+        // As the setup screen asks (EnvironmentStep), before anything is placed. Here it is the command line's PHP,
+        // which runs the cron too unless --php says otherwise: without it, some phones' replies could not be read.
+        if (!($this->loaded)('mbstring')) {
+            $io->error('PHP の mbstring 拡張がありません（' . PHP_BINARY . '）。');
 
             return 1;
         }

@@ -15,6 +15,9 @@ use PHPUnit\Framework\TestCase;
  */
 final class DocumentLinksTest extends TestCase
 {
+    /** [text](target), the only way of writing a link that is read here. */
+    private const string LINK = '/\[[^\]]*\]\(([^)\s<]+)\)/u';
+
     #[Test]
     public function pointsEveryRelativeLinkAtAFileAndHeadingThatExist(): void
     {
@@ -37,8 +40,8 @@ final class DocumentLinksTest extends TestCase
     #[Test]
     public function linksOnlyToFilesInTheZip(): void
     {
-        // A relative link to a file the zip leaves out (docs/superpowers/, .env.example) works on GitHub but breaks inside
-        // the zip. What is left out is read from the script that builds it.
+        // A relative link to a file the zip leaves out (docs/superpowers/, .env.example) works on GitHub but breaks
+        // inside the zip. What is left out is read from the script that builds it.
         $script = (string) file_get_contents(self::root() . '/bin/build-release.sh');
         $this->assertSame(1, preg_match('/^rm -rf ((?:.*\\\\\n)*.*)$/m', $script, $command));
         preg_match_all('#"\$app/([^"]+)"#', $command[1], $left);
@@ -62,21 +65,17 @@ final class DocumentLinksTest extends TestCase
     #[Test]
     public function usesOnlyTheLinksReadHere(): void
     {
-        // links() reads [text](target) alone. A link written another way would go unchecked, so it fails here instead:
-        // <target>, a title, [text][name] with its [name]: line, <a href>. So does a ~~~ block, whose lines prose() would
-        // read as text.
-        $others = ['/\]\(\s*</u', '/\]\([^)\s]*\s+["\'(]/u', '/\[[^\]]+\]\s?\[[^\]]*\]/u', '/^\s*\[[^\]]+\]:/u', '/<a\s/iu', '/^\s*~~~/u'];
+        // links() reads [text](target) alone. Whatever else looks like a link or a picture would go unchecked, so it
+        // fails here instead: what is left once code and the links read are taken out must hold no trace of one. So
+        // does a [name]: line, and a ~~~ block, whose lines prose() would read as text.
         $found = [];
 
         foreach (self::documents() as $file) {
             foreach (self::prose($file) as $line) {
-                // Code in a line is shown as it is written, not read as a link.
-                $text = (string) preg_replace('/`[^`]*`/u', '', $line);
+                $rest = (string) preg_replace(['/`[^`]*`/u', self::LINK], '', $line);
 
-                foreach ($others as $other) {
-                    if (preg_match($other, $text) === 1) {
-                        $found[] = self::relative($file) . ': ' . $line;
-                    }
+                if (preg_match('/\]\s?[(\[]|<(?:a|img)\s|^\s*\[[^\]]+\]:|^\s*~~~/iu', $rest) === 1) {
+                    $found[] = self::relative($file) . ': ' . $line;
                 }
             }
         }
@@ -156,7 +155,7 @@ final class DocumentLinksTest extends TestCase
 
         foreach (self::documents() as $file) {
             foreach (self::prose($file) as $line) {
-                preg_match_all('/\[[^\]]*\]\(([^)\s]+)\)/u', $line, $matches);
+                preg_match_all(self::LINK, $line, $matches);
 
                 foreach ($matches[1] as $link) {
                     if (preg_match('/^(https?|mailto):/i', $link) !== 1) {
