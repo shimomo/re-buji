@@ -99,10 +99,10 @@ final class TelegramRepository
      */
     public function latestOf(string $eventId, DateTimeImmutable $reportedBy): ?array
     {
-        // One at a time: telegrams are large, and the newest can almost always be read.
+        // One at a time, and sorted by id alone: telegrams are large, and the newest can almost always be read.
         for ($offset = 0; ; $offset++) {
             $row = $this->db->fetchOne(
-                'SELECT title, reported_at, xml FROM telegrams WHERE event_id = ? AND reported_at <= ? ORDER BY reported_at DESC, id DESC LIMIT 1 OFFSET ' . $offset,
+                'SELECT title, reported_at, xml FROM telegrams WHERE id = (SELECT id FROM telegrams WHERE event_id = ? AND reported_at <= ? ORDER BY reported_at DESC, id DESC LIMIT 1 OFFSET ' . $offset . ')',
                 [$eventId, Time::format($reportedBy)],
             );
 
