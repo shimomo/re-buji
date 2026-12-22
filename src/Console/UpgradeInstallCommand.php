@@ -115,7 +115,7 @@ final class UpgradeInstallCommand implements Command
             $io->line('MySQL の DB は写しません。先に mysqldump でバックアップを取ってください。');
         }
 
-        if (!$options['yes'] && !in_array(strtolower(trim($io->ask('上げますか？ [y/N] '))), ['y', 'yes'], true)) {
+        if (!$options['yes'] && !$io->confirm('上げますか？')) {
             $io->line('やめました。何も置き換えていません。');
 
             return 1;

@@ -17,6 +17,9 @@
 <?php foreach ($row->bodies as $body): ?>
     <p class="person-body">「<?= nl2br($this->e($body)) ?>」</p>
 <?php endforeach ?>
+<?php if ($row->earlierNote !== null): ?>
+    <p class="person-body muted"><?= nl2br($this->e($row->earlierNote)) ?></p>
+<?php endif ?>
 <?php if ($row->proxy !== null): ?>
     <p class="person-body muted"><?= $this->e($row->proxy) ?></p>
 <?php endif ?>

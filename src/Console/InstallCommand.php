@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace ReBuji\Console;
 
 use Closure;
-use DateTimeImmutable;
 use DI\FactoryInterface;
 use Override;
 use Psr\Clock\ClockInterface;
@@ -27,6 +26,7 @@ use ReBuji\Install\ReachedUrl;
 use ReBuji\Install\RebuildingContainer;
 use ReBuji\Install\SetupFile;
 use ReBuji\Install\SetupReplyFinder;
+use ReBuji\Install\SetupTestMail;
 use ReBuji\Install\Steps\AdminStep;
 use ReBuji\Install\Steps\DatabaseStep;
 use ReBuji\Install\Steps\FinishStep;
@@ -35,8 +35,7 @@ use ReBuji\Mail\Imap\Mailbox;
 use ReBuji\Mail\Imap\MailboxUnavailable;
 use ReBuji\Paths;
 use ReBuji\Settings\Settings;
-use ReBuji\SystemState;
-use ReBuji\Time;
+use ReBuji\Text;
 use ReBuji\Upgrade\Upgrade;
 use RuntimeException;
 
@@ -539,7 +538,7 @@ final class InstallCommand implements Command
 
             if ($result->ok()) {
                 $io->line('✓ 返信用のメールボックスにログインできました');
-                $io->line('✓ テストメールを ' . self::draft($context, 'mail.test_to') . ' に送りました');
+                $io->line('✓ テストメールを ' . Text::of($context->draft()['mail.test_to'] ?? null) . ' に送りました');
 
                 return true;
             }
@@ -583,7 +582,7 @@ final class InstallCommand implements Command
                 $line = Crontab::line($minutes, $php, $this->cronPath());
                 $io->line('cron に足す行：');
                 $io->line('  ' . $line);
-                $add = in_array(strtolower(trim($io->ask('設置を終えたら、この行を cron に足しますか？ [y/N] '))), ['y', 'yes'], true);
+                $add = $io->confirm('設置を終えたら、この行を cron に足しますか？');
 
                 return ['line' => $line, 'asked' => true, 'add' => $add, 'reason' => null];
             }
@@ -601,10 +600,7 @@ final class InstallCommand implements Command
      */
     private function waitForReply(InstallContext $context, ConsoleIo $io): bool
     {
-        $since = (new SystemState($this->database($context), $this->clock()))->get('imap.since');
-        $since = $since === null || $since === '' ? $this->clock()->now() : Time::parse($since);
-        $messageId = self::draft($context, 'mail.test_message_id');
-        $number = self::draft($context, 'mail.test_number');
+        $sent = SetupTestMail::of($context, $this->clock());
 
         while (true) {
             $io->line('テストメールに返信してください。返信を待っています（5 分まで）…');
@@ -612,16 +608,14 @@ final class InstallCommand implements Command
             $mailbox = $context->container->get(Mailbox::class);
             assert($mailbox instanceof Mailbox);
 
-            if ($this->replyArrives(new SetupReplyFinder($mailbox), $since, $messageId, $number, $io)) {
+            if ($this->replyArrives(new SetupReplyFinder($mailbox), $sent, $io)) {
                 $io->line('✓ 返信を読めました');
 
                 return true;
             }
 
-            $answer = strtolower(trim($io->ask('もう少し待ちますか？ [Y/n] ')));
-
             // With the input ended, nobody is left to answer, and waiting again would never stop.
-            if ($io->ended() || in_array($answer, ['n', 'no'], true)) {
+            if (!$io->confirm('もう少し待ちますか？', true) || $io->ended()) {
                 $io->error('返信を読めていないので、設置を終えていません。同じコマンドで、続きから流せます。');
 
                 return false;
@@ -632,13 +626,13 @@ final class InstallCommand implements Command
     /**
      * Looks for the reply every few seconds for five minutes. Only the time slept counts, as in bin/console check.
      */
-    private function replyArrives(SetupReplyFinder $finder, DateTimeImmutable $since, string $messageId, string $number, ConsoleIo $io): bool
+    private function replyArrives(SetupReplyFinder $finder, SetupTestMail $sent, ConsoleIo $io): bool
     {
         $waited = 0;
 
         while (true) {
             try {
-                if ($finder->find($since, $messageId, $number)) {
+                if ($finder->find($sent->since, $sent->messageId, $sent->number)) {
                     return true;
                 }
             } catch (MailboxUnavailable $exception) {
@@ -722,11 +716,6 @@ final class InstallCommand implements Command
         assert($clock instanceof ClockInterface);
 
         return $clock;
-    }
-
-    private static function draft(InstallContext $context, string $key): string
-    {
-        return self::text($context->draft()[$key] ?? null);
     }
 
     /**

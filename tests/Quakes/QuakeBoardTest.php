@@ -250,6 +250,26 @@ final class QuakeBoardTest extends TestCase
     }
 
     #[Test]
+    public function namesWhoLeftTheNoteOnceThePersonsOwnReplyDecides(): void
+    {
+        $world = self::world();
+        $contact = $world->contact($world->person('山田 花子', '2221300'));
+        $world->notifications->recordAnswer($contact, Notification::SAFE, 'proxy', '安否 太郎', "電話で無事を確認\n昼まで自宅", new DateTimeImmutable('2009-08-10T20:20:00Z'));
+
+        $row = $world->board()->build($world->quake('20090811050711'))['safe'][0];
+
+        $this->assertSame([["電話で無事を確認\n昼まで自宅"], '安否 太郎 さんが代理で記録', null], [$row->bodies, $row->proxy, $row->earlierNote]);
+
+        $world->replies->record($contact, 'reply', 'thread', 'person1@example.com', 'Re:', '足を怪我しました', null, new DateTimeImmutable('2009-08-10T20:40:00Z'));
+        $world->notifications->recordAnswer($contact, Notification::NEEDS_CHECK, 'mail', null, null, new DateTimeImmutable('2009-08-10T20:40:00Z'));
+
+        $row = $world->board()->build($world->quake('20090811050711'))['needsCheck'][0];
+
+        // Among the person's own words, the note would read as one more thing they wrote.
+        $this->assertSame([['足を怪我しました'], null, "安否 太郎 さんが代理で残したメモ：「電話で無事を確認\n昼まで自宅」"], [$row->bodies, $row->proxy, $row->earlierNote]);
+    }
+
+    #[Test]
     public function showsEachAutoReplyOnce(): void
     {
         $world = self::world();

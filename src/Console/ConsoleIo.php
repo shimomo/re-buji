@@ -73,6 +73,18 @@ final class ConsoleIo
     }
 
     /**
+     * Asks for y or n. Anything else, an empty line and the end of the input too, is $default, the one shown in capitals.
+     */
+    public function confirm(string $question, bool $default = false): bool
+    {
+        return match (strtolower(trim($this->ask($question . ($default ? ' [Y/n] ' : ' [y/N] '))))) {
+            'y', 'yes' => true,
+            'n', 'no' => false,
+            default => $default,
+        };
+    }
+
+    /**
      * Like ask(), but a terminal does not show what is typed. Where PHP cannot run stty (shell_exec is disabled), it says
      * once that typing shows and asks as ask() does, rather than stopping: the first admin's password has no other way in.
      */
