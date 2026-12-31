@@ -34,8 +34,9 @@ $log = static function (string $line) use ($transcript): void {
 
 while (($client = @stream_socket_accept($server, 30)) !== false) {
     $say = static function (string $reply) use ($client, $log): void {
-        fwrite($client, $reply . "\r\n");
+        // Logged before it is sent: once the client has the reply, a test may read the transcript.
         $log('S: ' . $reply);
+        fwrite($client, $reply . "\r\n");
     };
     $read = static function () use ($client, $log): ?string {
         $line = fgets($client);
@@ -56,8 +57,8 @@ while (($client = @stream_socket_accept($server, 30)) !== false) {
         $command = strtoupper(substr($line, 0, 4));
 
         if ($command === 'EHLO') {
-            fwrite($client, "250-fake.example\r\n250-AUTH PLAIN LOGIN\r\n250 8BITMIME\r\n");
             $log('S: 250 fake.example (AUTH PLAIN LOGIN)');
+            fwrite($client, "250-fake.example\r\n250-AUTH PLAIN LOGIN\r\n250 8BITMIME\r\n");
         } elseif ($command === 'HELO') {
             $say('250 fake.example');
         } elseif ($command === 'AUTH') {

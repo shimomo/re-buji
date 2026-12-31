@@ -35,3 +35,20 @@ jobs:
 
       - name: Audit composer
         run: composer audit
+
+  # The zip and the image install what composer.lock pins, while the job above audits the newest versions composer.json
+  # allows. This job audits what is shipped, so that an advisory for it does not go unnoticed until the lock is updated.
+  lock:
+    name: Audit composer.lock (Ubuntu 24.04)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Setup PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Audit the versions composer.lock pins
+        run: composer audit --locked
