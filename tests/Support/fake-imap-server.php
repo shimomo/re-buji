@@ -45,8 +45,9 @@ $uids = static function () use ($dir): array {
 
 while (($client = @stream_socket_accept($server, 30)) !== false) {
     $say = static function (string $reply) use ($client, $log): void {
-        fwrite($client, $reply . "\r\n");
+        // Logged before it is sent: once the client has the reply, a test may read the transcript.
         $log('S: ' . $reply);
+        fwrite($client, $reply . "\r\n");
     };
 
     $say('* OK fake IMAP4rev1 ready');
@@ -113,8 +114,8 @@ while (($client = @stream_socket_accept($server, 30)) !== false) {
                     $origin = '<' . $part[1] . '>';
                 }
 
-                fwrite($client, '* 1 FETCH (UID ' . $match[1] . ' BODY[]' . $origin . ' {' . strlen($raw) . "}\r\n" . $raw . ")\r\n");
                 $log('S: * 1 FETCH (UID ' . $match[1] . ' BODY[]' . $origin . ' {' . strlen($raw) . '} …)');
+                fwrite($client, '* 1 FETCH (UID ' . $match[1] . ' BODY[]' . $origin . ' {' . strlen($raw) . "}\r\n" . $raw . ")\r\n");
             }
 
             $say($tag . ' OK FETCH completed');
